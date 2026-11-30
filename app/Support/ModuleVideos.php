@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * Обучающие ролики модулей: self-host в public/media/module-videos/ (вне git).
+ * Обучающие ролики модулей: URL на витрину (titlo.ru/media/module-videos/), без дубля на кабинете.
  */
 class ModuleVideos
 {
@@ -12,6 +12,11 @@ class ModuleVideos
     public static function isEnabled(): bool
     {
         return (bool) config('cabinet-module-videos.enabled', true);
+    }
+
+    public static function baseUrl(): string
+    {
+        return rtrim((string) config('cabinet-module-videos.base_url', ''), '/');
     }
 
     public static function diskPath(string $youtubeId): string
@@ -30,6 +35,10 @@ class ModuleVideos
             return false;
         }
 
+        if (self::baseUrl() !== '') {
+            return true;
+        }
+
         return is_readable(self::diskPath($youtubeId));
     }
 
@@ -39,7 +48,13 @@ class ModuleVideos
             return null;
         }
 
-        return asset(self::RELATIVE_DIR . '/' . self::safeId($youtubeId) . '.mp4');
+        $id = self::safeId($youtubeId);
+        $base = self::baseUrl();
+        if ($base !== '') {
+            return $base . '/' . self::RELATIVE_DIR . '/' . $id . '.mp4';
+        }
+
+        return asset(self::RELATIVE_DIR . '/' . $id . '.mp4');
     }
 
     public static function posterUrl(string $youtubeId): ?string
@@ -49,6 +64,11 @@ class ModuleVideos
         }
 
         $id = self::safeId($youtubeId);
+        $base = self::baseUrl();
+        if ($base !== '') {
+            return $base . '/' . self::RELATIVE_DIR . '/' . $id . '.jpg';
+        }
+
         if (is_readable(self::posterDiskPath($youtubeId))) {
             return asset(self::RELATIVE_DIR . '/' . $id . '.jpg');
         }
@@ -131,7 +151,6 @@ class ModuleVideos
     private static function rewriteVideoCourseOpenTag(string $attrs, string $youtubeId): string
     {
         $local = self::videoUrl($youtubeId);
-        $poster = self::posterUrl($youtubeId);
         $attrs = preg_replace('#\sdata-local=["\'][^"\']*["\']#i', '', $attrs) ?? $attrs;
 
         if ($local !== null) {
