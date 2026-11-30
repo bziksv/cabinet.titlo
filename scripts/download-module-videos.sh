@@ -45,7 +45,9 @@ for id in "${IDS[@]}"; do
 
   echo "[download] $id …"
   rm -f "$OUT/${id}.f"[0-9]*.* 2>/dev/null || true
-  yt-dlp -f 'bv*[height<=720]+ba/b[height<=720]/b' \
+  # player_client=android,web — обход 403/SABR у свежего YouTube (yt-dlp ≥ 2026.11)
+  yt-dlp --extractor-args "youtube:player_client=android,web" \
+    -f 'bv*[height<=720]+ba/b[height<=720]/b' \
     --merge-output-format mp4 \
     --no-playlist \
     --no-overwrites \

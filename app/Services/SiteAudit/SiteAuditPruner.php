@@ -190,6 +190,46 @@ class SiteAuditPruner
     }
 
     /**
+     * Удалить завершённые проверки старше N дней вне зависимости от лимита тарифа.
+     * Активные (running/queued) не трогает.
+     *
+     * @return int сколько краулов удалено (или найдено при dryRun=true)
+     */
+    public function pruneOlderThanDays(?int $days = null, bool $dryRun = false): int
+    {
+        $days = $days ?? (int) config('site_audit.history_retention_days', 180);
+        if ($days < 1) {
+            return 0;
+        }
+
+        $cutoff = \Carbon\Carbon::now()->subDays($days);
+        $ids = SiteAuditCrawl::query()
+            ->where(function ($q) use ($cutoff) {
+                $q->where(function ($q2) use ($cutoff) {
+                    $q2->whereNotNull('finished_at')->where('finished_at', '<', $cutoff);
+                })->orWhere(function ($q3) use ($cutoff) {
+                    $q3->whereNull('finished_at')->where('created_at', '<', $cutoff);
+                });
+            })
+            ->orderBy('id')
+            ->pluck('id');
+
+        $deleted = 0;
+        foreach ($ids as $id) {
+            $crawl = SiteAuditCrawl::query()->find($id);
+            if (! $crawl || ! $crawl->isFinished()) {
+                continue;
+            }
+            if (! $dryRun) {
+                $this->deleteCrawl($crawl);
+            }
+            $deleted++;
+        }
+
+        return $deleted;
+    }
+
+    /**
      * Prune по всем проектам пользователя (или всем, если userId=null).
      */
     public function pruneAll(?int $userId = null, ?int $keep = null): int

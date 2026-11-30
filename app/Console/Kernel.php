@@ -92,6 +92,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('site-audit:promote-waiting')->everyMinute();
         $schedule->command('integration:requeue-stuck-analyses')->everyFiveMinutes();
         $schedule->command('site-audit:prune-expired-free')->dailyAt('03:40');
+        $schedule->command('site-audit:prune-old')->dailyAt('03:50');
 
         // Delete relevance histories (see relevance_analysis_config.cleaning_interval)
         $schedule->call(new RelevanceCleaningResults())->daily();

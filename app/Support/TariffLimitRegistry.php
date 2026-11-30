@@ -183,7 +183,7 @@ class TariffLimitRegistry
             [
                 'code' => 'SiteAuditProjects',
                 'module' => 'Аудит сайта (проверок в памяти)',
-                'hint' => 'Сколько завершённых проверок хранится. Free 1 / Optimal 10 / Ultimate 20 / Maximum 30. Домены не лимитируются.',
+                'hint' => 'Сколько завершённых проверок хранится. Free 1 / Optimal 20 / Ultimate 50 / Maximum 150. Хранятся до 180 дней. Домены не лимитируются.',
                 'enforcement' => self::ENFORCEMENT_STRICT,
             ],
             [

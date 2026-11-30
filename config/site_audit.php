@@ -69,6 +69,9 @@ return [
     'description_max' => (int) env('SITE_AUDIT_DESC_MAX', 160),
     // сколько детальных краулов хранить на проект (старше — prune)
     'history_keep_per_project' => (int) env('SITE_AUDIT_HISTORY_KEEP', 200),
+
+    // максимальный срок хранения проверок (дней), вне зависимости от лимита тарифа (0 = без ограничения)
+    'history_retention_days' => (int) env('SITE_AUDIT_HISTORY_RETENTION_DAYS', 180),
     // После finalize агрегации обнулять heavy JSON в site_audit_pages (ссылки/шинглы/img).
     'compact_pages_after_aggregate' => (bool) env('SITE_AUDIT_COMPACT_PAGES', true),
     // После перехода с платного на Free — через N дней удаляем всю историю аудита

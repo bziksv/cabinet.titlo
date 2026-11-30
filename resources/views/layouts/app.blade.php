@@ -337,8 +337,7 @@
 
 <span class="click_tracking another_action"></span>
 
-<script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
-<script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
+{{-- Ionicons раньше грузились с unpkg.com; в UI не используются — CDN убран (локальный self-host / без внешних CDN). --}}
 <script>
     $(document).ready(function () {
         $('.cabinet-sidebar-search__input').on('input', function () {
