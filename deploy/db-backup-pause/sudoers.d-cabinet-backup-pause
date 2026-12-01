@@ -1,0 +1,3 @@
+# /etc/sudoers.d/cabinet-titlo-backup-pause
+Defaults:cabinet_titl_usr !requiretty
+cabinet_titl_usr ALL=(root) NOPASSWD: /usr/local/sbin/cabinet-backup-pause-workers.sh

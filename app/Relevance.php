@@ -2851,24 +2851,49 @@ class Relevance
                     json_encode($this->sites)
                 );
 
-                RelevanceHistory::where('user_id', '=', $this->userId)
-                    ->where('phrase', '=', $this->request['phrase'])
-                    ->where('main_link', '=', $this->request['link'])
-                    ->where('position', '=', 0)
-                    ->where('points', '=', 0)
-                    ->where('coverage', '=', 0)
-                    ->where('density', '=', 0)
-                    ->where('html_main_page', '=', '')
-                    ->delete();
-
                 ProjectRelevanceHistory::calculateInfo($main);
 
                 $this->saveHistoryResult($id);
             }
         }
 
+        // Старые заглушки ожидания (position/points/coverage/density = 0).
+        // Раньше был DELETE с html_main_page (longtext) без нормального индекса —
+        // минуты на запрос и локи на всю таблицу. Сначала PK, потом узкий WHERE без longtext.
+        $this->deleteRelevanceHistoryStubs($historyId);
+
         // 100% только после записи result — иначе API отдаёт history без TLP/облаков
         RelevanceProgress::editProgress(100, $this->request);
+    }
+
+    /**
+     * Удаляет пустые заготовки relevance_history после успешного сохранения результата.
+     *
+     * @param int|false|null $historyId
+     */
+    private function deleteRelevanceHistoryStubs($historyId): void
+    {
+        if ($historyId !== false && (int) $historyId > 0) {
+            RelevanceHistory::whereKey((int) $historyId)
+                ->where('position', 0)
+                ->where('points', 0)
+                ->delete();
+        }
+
+        $phrase = (string) ($this->request['phrase'] ?? $this->phrase ?? '');
+        $link = (string) ($this->request['link'] ?? '');
+        if ($phrase === '' || $link === '' || ! $this->userId) {
+            return;
+        }
+
+        RelevanceHistory::where('user_id', (int) $this->userId)
+            ->where('phrase', $phrase)
+            ->where('main_link', $link)
+            ->where('position', 0)
+            ->where('points', 0)
+            ->where('coverage', 0)
+            ->where('density', 0)
+            ->delete();
     }
 
     public function saveHistoryResult($id)

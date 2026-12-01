@@ -87,10 +87,12 @@ class Kernel extends ConsoleKernel
 
         $schedule->call(new QueueStatsSampler())->everyFiveMinutes();
         $schedule->call(new QueueDailyStatsRollup())->dailyAt('00:05');
+        // Пауза relevance/cluster пока FastPanel держит /tmp/fastbackup_*.lock (флаг в БД)
+        $schedule->command('queue:sync-backup-pause')->everyFiveMinutes();
         $schedule->command('site-audit:run-schedules')->hourly();
         $schedule->command('site-audit:prune-body-tmp')->everyFifteenMinutes();
         $schedule->command('site-audit:promote-waiting')->everyMinute();
-        $schedule->command('integration:requeue-stuck-analyses')->everyFiveMinutes();
+        $schedule->command('integration:requeue-stuck-analyses')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('site-audit:prune-expired-free')->dailyAt('03:40');
         $schedule->command('site-audit:prune-old')->dailyAt('03:50');
 

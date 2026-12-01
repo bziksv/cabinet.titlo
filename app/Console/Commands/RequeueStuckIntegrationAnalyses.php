@@ -2,98 +2,66 @@
 
 namespace App\Console\Commands;
 
-use App\Http\Controllers\RelevanceController;
 use App\IntegrationAnalysis;
-use App\Jobs\Relevance\RelevanceAnalyseQueue;
-use App\RelevanceProgress;
+use App\Services\Integration\IntegrationAnalysisDispatcher;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 class RequeueStuckIntegrationAnalyses extends Command
 {
     protected $signature = 'integration:requeue-stuck-analyses
                             {--minutes=15 : Сколько минут queued без старта}
-                            {--limit=20 : Сколько заданий поднять за один проход}';
+                            {--limit=20 : Сколько записей проверить (максимум 20)}';
 
-    protected $description = 'Снова ставит в очередь анализы API, которые так и остались queued';
+    protected $description = 'Восстанавливает queued-анализы API по сохранённому ID задания';
 
     public function handle(): int
     {
-        $minutes = max(5, (int) $this->option('minutes'));
-        $limit = max(1, (int) $this->option('limit'));
-        $cutoff = now()->subMinutes($minutes);
+        $dispatcher = new IntegrationAnalysisDispatcher;
+        $db = $dispatcher->database();
+        $lockName = 'integration:requeue-stuck-analyses';
+        $file = null;
+        if ($db->getDriverName() === 'mysql') {
+            // Session-scoped, no TTL expiry while a slow command is still alive.
+            $locked = (int) $db->selectOne('SELECT GET_LOCK(?, 0) AS acquired', [$lockName], false)->acquired === 1;
+        } else {
+            // SQLite/local fallback; production MySQL lock covers manual and scheduled runs across hosts.
+            $file = fopen(sys_get_temp_dir().'/titlo-integration-recovery.lock', 'c');
+            $locked = $file && flock($file, LOCK_EX | LOCK_NB);
+        }
+        if (!$locked) {
+            if ($file) { fclose($file); }
+            $this->info('skipped: recovery already running');
+            return 0;
+        }
 
-        $requeued = 0;
-        $failed = 0;
-        $skipped = 0;
-        $lastId = 0;
-
-        while (($requeued + $failed) < $limit) {
-            $rows = IntegrationAnalysis::query()
-                ->where('status', IntegrationAnalysis::STATUS_QUEUED)
+        try {
+            $cutoff = now()->subMinutes(max(5, (int) $this->option('minutes')));
+            $limit = min(20, max(1, (int) $this->option('limit')));
+            $counts = ['requeued' => 0, 'failed' => 0, 'skipped' => 0, 'legacy' => 0];
+            // Fetch IDs only. Every examined row consumes the budget, even present/legacy jobs.
+            // Rotate checked_at on every examination so early IDs cannot starve the rest.
+            $ids = IntegrationAnalysis::where('status', IntegrationAnalysis::STATUS_QUEUED)
                 ->where('created_at', '<', $cutoff)
-                ->where('id', '>', $lastId)
-                ->orderBy('id')
-                ->limit(50)
-                ->get();
-            if ($rows->isEmpty()) {
-                break;
+                ->orderBy('queue_checked_at')->orderBy('id')
+                ->limit($limit)->pluck('id');
+            foreach ($ids as $id) {
+                $counts[$dispatcher->recover((int) $id, $cutoff)]++;
             }
-
-        foreach ($rows as $analysis) {
-            $lastId = (int) $analysis->id;
-            if (($requeued + $failed) >= $limit) {
-                break;
+            $legacy = IntegrationAnalysis::where('status', IntegrationAnalysis::STATUS_QUEUED)
+                ->whereNull('queue_job_id')->count();
+            $this->info('examined='.$ids->count().' requeued='.$counts['requeued'].' failed='.$counts['failed']
+                .' skipped='.$counts['skipped'].' legacy='.$legacy);
+            if ($legacy > 0) {
+                $this->warn('Legacy queued rows have no tracked job ID: deferred, not requeued. No payload reconciliation is performed.');
             }
-            $progress = RelevanceProgress::where('hash', $analysis->progress_hash)->first();
-            if ($progress && (int) $progress->progress > 0 && ! $progress->error) {
-                $analysis->status = IntegrationAnalysis::STATUS_RUNNING;
-                $analysis->save();
-                $skipped++;
-                continue;
+        } finally {
+            if ($db->getDriverName() === 'mysql') {
+                $db->selectOne('SELECT RELEASE_LOCK(?) AS released', [$lockName], false);
+            } elseif ($file) {
+                flock($file, LOCK_UN);
+                fclose($file);
             }
-
-            $hash = (string) $analysis->progress_hash;
-            $jobExists = $hash !== '' && DB::table('jobs')
-                ->where('queue', RelevanceController::HIGH_QUEUE)
-                ->where('payload', 'like', '%' . $hash . '%')
-                ->exists();
-            if ($jobExists) {
-                $skipped++;
-                continue;
-            }
-
-            $payload = is_array($analysis->request_payload) ? $analysis->request_payload : [];
-            $tries = (int) ($payload['queue_retries'] ?? 0);
-            if ($tries >= 2) {
-                $analysis->status = IntegrationAnalysis::STATUS_FAILED;
-                $analysis->error = 'queue_not_started';
-                $analysis->save();
-                $failed++;
-                continue;
-            }
-
-            if ($payload === [] || empty($payload['hash'])) {
-                $analysis->status = IntegrationAnalysis::STATUS_FAILED;
-                $analysis->error = 'queue_not_started';
-                $analysis->save();
-                $failed++;
-                continue;
-            }
-
-            $payload['queue_retries'] = $tries + 1;
-            $analysis->request_payload = $payload;
-            $analysis->save();
-
-            RelevanceAnalyseQueue::dispatch($payload, false, (int) $analysis->user_id, 'full')
-                ->onQueue(RelevanceController::HIGH_QUEUE)
-                ->onConnection('database');
-            $requeued++;
         }
-        }
-
-        $this->info('requeued=' . $requeued . ' failed=' . $failed . ' skipped=' . $skipped);
-
         return 0;
     }
 }

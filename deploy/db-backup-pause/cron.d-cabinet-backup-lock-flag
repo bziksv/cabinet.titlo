@@ -1,0 +1,5 @@
+# DB-сервер prime-ltd / 178.250.157.140
+# Пишет cabinet_db_backup_pause.active по наличию /tmp/fastbackup_*.lock
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+* * * * * root /usr/local/sbin/cabinet-backup-lock-flag.sh >>/var/log/cabinet-backup-lock-flag.log 2>&1

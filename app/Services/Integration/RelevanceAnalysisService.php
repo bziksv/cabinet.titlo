@@ -2,10 +2,8 @@
 
 namespace App\Services\Integration;
 
-use App\Http\Controllers\RelevanceController;
 use App\IntegrationAnalysis;
 use App\IntegrationApiKey;
-use App\Jobs\Relevance\RelevanceAnalyseQueue;
 use App\Relevance;
 use App\RelevanceHistory;
 use App\RelevanceHistoryResult;
@@ -125,9 +123,8 @@ class RelevanceAnalysisService
         ]);
 
         try {
-            RelevanceAnalyseQueue::dispatch($payload, false, $user->id, 'full')
-                ->onQueue(RelevanceController::HIGH_QUEUE)
-                ->onConnection('database');
+            (new IntegrationAnalysisDispatcher)->dispatch($analysis);
+            $analysis->refresh();
         } catch (\Throwable $e) {
             $analysis->status = IntegrationAnalysis::STATUS_FAILED;
             $analysis->error = mb_substr($e->getMessage(), 0, 300);

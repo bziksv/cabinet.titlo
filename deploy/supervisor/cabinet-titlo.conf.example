@@ -1,9 +1,15 @@
 ; Supervisor для cabinet.titlo.ru — паритет с lk.redbox.su (54 процесса).
 ; Отдельный файл, не трогаем конфиги FastPanel/nginx.
 ;
+; Логи: только stdout_logfile + redirect_stderr=true.
+; НЕ писать stdout и stderr в один и тот же файл отдельными stderr_logfile=
+; (двойные pipes → asyncore busy-loop, supervisord жрёт 50–100% CPU сутками).
+;
 ; Установка / обновление (от root):
 ;   cp deploy/supervisor/cabinet-titlo.conf.example /etc/supervisor/conf.d/cabinet-titlo.conf
 ;   supervisorctl reread && supervisorctl update
+;   # если supervisord уже в busy-loop — нужен полный рестарт демона:
+;   # systemctl restart supervisor
 ;
 ; Управление — /admin/supervisor (роль admin). Порт :9001 наружу не открываем.
 
@@ -22,9 +28,8 @@ autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-default.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-default.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 ; OPTIMIZE TABLE — строго 1 процесс (иначе stampede на lock и «В очереди» навсегда)
 [program:cabinet-titlo-db-optimize]
@@ -37,23 +42,21 @@ autostart=true
 autorestart=true
 stopwaitsecs=14500
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-db-optimize.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-db-optimize.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-cluster-child]
 process_name=%(program_name)s_%(process_num)02d
 command=/opt/php85/bin/php /var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/artisan queue:work database --queue=child_cluster --sleep=1 --tries=2 --timeout=600
 directory=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru
 user=cabinet_titl_usr
-numprocs=6
+numprocs=3
 autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-cluster-child.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-cluster-child.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-cluster-main]
 process_name=%(program_name)s_%(process_num)02d
@@ -65,23 +68,21 @@ autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-cluster-main.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-cluster-main.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-cluster-wait]
 process_name=%(program_name)s_%(process_num)02d
 command=/opt/php85/bin/php /var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/artisan queue:work database --queue=cluster_wait --sleep=1 --tries=2 --timeout=600
 directory=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru
 user=cabinet_titl_usr
-numprocs=6
+numprocs=3
 autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-cluster-wait.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-cluster-wait.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-position]
 process_name=%(program_name)s_%(process_num)02d
@@ -93,23 +94,34 @@ autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-position.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-position.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-relevance]
 process_name=%(program_name)s_%(process_num)02d
 command=/opt/php85/bin/php /var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/artisan queue:work database --queue=relevance_high_priority,relevance_medium_priority,relevance_normal_priority --sleep=1 --tries=2 --timeout=600
 directory=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru
 user=cabinet_titl_usr
-numprocs=6
+numprocs=5
 autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-relevance.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-relevance.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
+
+[program:cabinet-titlo-relevance-medium]
+process_name=%(program_name)s_%(process_num)02d
+command=/opt/php85/bin/php /var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/artisan queue:work database --queue=relevance_medium_priority,relevance_normal_priority,relevance_high_priority --sleep=1 --tries=2 --timeout=600
+directory=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru
+user=cabinet_titl_usr
+numprocs=2
+autostart=true
+autorestart=true
+stopwaitsecs=660
+stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-relevance-medium.log
+redirect_stderr=true
+stdout_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-monitoring-helper]
 process_name=%(program_name)s_%(process_num)02d
@@ -121,9 +133,8 @@ autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-monitoring-helper.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-monitoring-helper.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-monitoring-change-dates]
 process_name=%(program_name)s_%(process_num)02d
@@ -135,9 +146,8 @@ autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-monitoring-change-dates.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-monitoring-change-dates.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-monitoring-wait]
 process_name=%(program_name)s_%(process_num)02d
@@ -149,9 +159,8 @@ autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-monitoring-wait.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-monitoring-wait.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-monitoring-competitors-stat]
 process_name=%(program_name)s_%(process_num)02d
@@ -163,9 +172,8 @@ autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-monitoring-competitors-stat.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-monitoring-competitors-stat.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-competitor-analyse]
 process_name=%(program_name)s_%(process_num)02d
@@ -177,37 +185,34 @@ autostart=true
 autorestart=true
 stopwaitsecs=1260
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-competitor-analyse.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-competitor-analyse.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-ai-generation]
 process_name=%(program_name)s_%(process_num)02d
 command=/opt/php85/bin/php /var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/artisan queue:work database --queue=ai_generation --sleep=1 --tries=2 --timeout=600
 directory=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru
 user=cabinet_titl_usr
-numprocs=5
+numprocs=3
 autostart=true
 autorestart=true
 stopwaitsecs=660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-ai-generation.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-ai-generation.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-site-audit]
 process_name=%(program_name)s_%(process_num)02d
 command=/opt/php85/bin/php /var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/artisan queue:work database --queue=site_audit --sleep=1 --tries=2 --timeout=3600
 directory=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru
 user=cabinet_titl_usr
-numprocs=3
+numprocs=4
 autostart=true
 autorestart=true
 stopwaitsecs=3660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-site-audit.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-site-audit.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-site-audit-aggregate]
 process_name=%(program_name)s_%(process_num)02d
@@ -219,9 +224,8 @@ autostart=true
 autorestart=true
 stopwaitsecs=3660
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-site-audit-aggregate.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-site-audit-aggregate.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-wordstat]
 process_name=%(program_name)s_%(process_num)02d
@@ -233,9 +237,21 @@ autostart=true
 autorestart=true
 stopwaitsecs=200
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-wordstat.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-wordstat.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
+
+[program:cabinet-titlo-phrase-commerce]
+process_name=%(program_name)s_%(process_num)02d
+command=/opt/php85/bin/php /var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/artisan queue:work database --queue=phrase-commerce --sleep=3 --tries=1 --timeout=3600
+directory=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru
+user=cabinet_titl_usr
+numprocs=1
+autostart=true
+autorestart=true
+stopwaitsecs=200
+stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-phrase-commerce.log
+redirect_stderr=true
+stdout_logfile_maxbytes=20MB
 
 [program:cabinet-titlo-websockets]
 process_name=%(program_name)s_%(process_num)02d
@@ -247,9 +263,8 @@ autostart=true
 autorestart=true
 stopwaitsecs=30
 stdout_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-websockets.log
-stderr_logfile=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru/storage/logs/supervisor-websockets.log
+redirect_stderr=true
 stdout_logfile_maxbytes=20MB
-stderr_logfile_maxbytes=20MB
 
 ; sudoers для /admin/supervisor (PHP-FPM = cabinet_titl_usr):
 ; /etc/sudoers.d/cabinet-titlo-supervisor:

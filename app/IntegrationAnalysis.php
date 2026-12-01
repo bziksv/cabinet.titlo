@@ -25,10 +25,18 @@ class IntegrationAnalysis extends Model
         'phrase',
         'request_payload',
         'error',
+        'queue_job_id',
+        'queue_dispatch_token',
+        'queue_stage',
+        'queue_enqueued_at',
+        'queue_checked_at',
     ];
 
     protected $casts = [
         'request_payload' => 'array',
+        'queue_job_id' => 'integer',
+        'queue_enqueued_at' => 'datetime',
+        'queue_checked_at' => 'datetime',
     ];
 
     public function user(): BelongsTo

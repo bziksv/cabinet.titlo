@@ -19,6 +19,10 @@ class RelevanceAnalyseQueue implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public $integrationAnalysisId;
+
+    public $integrationDispatchToken;
+
     public $request;
 
     public $exp;
@@ -67,7 +71,15 @@ class RelevanceAnalyseQueue implements ShouldQueue
             }
         }
 
-        \App\IntegrationAnalysis::where('progress_hash', $hash)
+        $query = \App\IntegrationAnalysis::where('progress_hash', $hash);
+        if ($this->integrationAnalysisId) {
+            $query->where('id', $this->integrationAnalysisId)
+                ->where('queue_dispatch_token', $this->integrationDispatchToken)
+                ->where('queue_stage', 'prepare');
+        } else {
+            $query->whereNull('queue_dispatch_token');
+        }
+        $query
             ->whereIn('status', [
                 \App\IntegrationAnalysis::STATUS_QUEUED,
                 \App\IntegrationAnalysis::STATUS_RUNNING,
@@ -80,6 +92,19 @@ class RelevanceAnalyseQueue implements ShouldQueue
 
     public function handle()
     {
+        $dispatcher = new \App\Services\Integration\IntegrationAnalysisDispatcher;
+        if ($this->integrationAnalysisId) {
+            if (!$dispatcher->markRunning((int) $this->integrationAnalysisId, (string) $this->integrationDispatchToken)) {
+                return;
+            }
+        } else {
+            // Old serialized jobs can safely announce start by exact progress hash.
+            \App\IntegrationAnalysis::where('progress_hash', (string) ($this->request['hash'] ?? ''))
+                ->where('status', \App\IntegrationAnalysis::STATUS_QUEUED)
+                ->whereNull('queue_dispatch_token')
+                ->update(['status' => \App\IntegrationAnalysis::STATUS_RUNNING]);
+        }
+
         $this->relevance = new Relevance($this->request, $this->userId);
 
         if ($this->type === 'full') {
@@ -117,7 +142,12 @@ class RelevanceAnalyseQueue implements ShouldQueue
             $this->relevance->setSites($params->sites);
         }
 
-        RunRelevanceAnalyseQueue::dispatch($this->relevance)->onQueue($this->finishQueue());
+        if ($this->integrationAnalysisId) {
+            $dispatcher->dispatchFinish((int) $this->integrationAnalysisId, (string) $this->integrationDispatchToken,
+                new RunRelevanceAnalyseQueue($this->relevance), $this->finishQueue());
+        } else {
+            RunRelevanceAnalyseQueue::dispatch($this->relevance)->onQueue($this->finishQueue());
+        }
     }
 
     /**
