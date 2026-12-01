@@ -97,6 +97,12 @@ class SiteAuditProject extends Model
         return $this->isOwnedBy($userId);
     }
 
+    public function canEditSettingsBy(int $userId): bool
+    {
+        return $this->isOwnedBy($userId)
+            || in_array($this->teamMemberRoleFor($userId), ['owner', 'pm', 'auditor'], true);
+    }
+
     public function teamMemberRoleFor(int $userId): ?string
     {
         if ($userId < 1 || ! self::teamColumnReady() || ! (int) $this->team_id) {

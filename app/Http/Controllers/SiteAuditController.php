@@ -135,7 +135,7 @@ class SiteAuditController extends Controller
                             ]);
                     }]);
                 if (! $isDemo && SiteAuditProject::teamColumnReady()) {
-                    $projectsQuery->with('team:id,title');
+                    $projectsQuery->with(['team:id,title', 'user']);
                 }
                 $projects = $projectsQuery
                     ->orderByDesc('id')
@@ -146,7 +146,7 @@ class SiteAuditController extends Controller
                     $schedules = collect();
                 } else {
                     $schedules = SiteAuditSchedule::query()
-                        ->where('user_id', $user->id)
+                        ->whereIn('project_id', $projects->pluck('id')->all())
                         ->get()
                         ->keyBy('project_id');
 
@@ -404,8 +404,8 @@ class SiteAuditController extends Controller
 
         $project = SiteAuditProject::query()
             ->where('id', $id)
-            ->where('user_id', $user->id)
             ->firstOrFail();
+        abort_unless($project->canEditSettingsBy((int) $user->id), 403);
 
         if (! SiteAuditProject::teamColumnReady()) {
             return redirect()
@@ -1352,8 +1352,11 @@ class SiteAuditController extends Controller
 
         $project = SiteAuditProject::query()
             ->where('id', $projectId)
-            ->where('user_id', $user->id)
             ->firstOrFail();
+        abort_unless($project->canEditSettingsBy((int) $user->id), 403);
+
+        $user = $project->user;
+        abort_unless($user, 404);
 
         $enabled = $request->boolean('enabled', false);
         $frequency = SiteAuditSchedule::normalizeFrequency($request->input('frequency', SiteAuditSchedule::FREQ_WEEKLY));

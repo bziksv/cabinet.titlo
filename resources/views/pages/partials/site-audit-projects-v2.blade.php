@@ -51,7 +51,11 @@
             $isProjectOwner = auth()->id() && (int) $project->user_id === (int) auth()->id();
             $teamTitle = !empty($project->team) ? $project->team->title : null;
             $schOn = $sch && $sch->enabled;
-            $hasManage = $isProjectOwner && (!empty($teamAccessReady) || !empty($canSchedule));
+            $canEditSettings = $project->canEditSettingsBy((int) auth()->id());
+            $maxConc = max(1, (int) \App\Support\SiteAuditLimits::concurrencyLimit($project->user));
+            $maxPages = max(1, (int) \App\Support\SiteAuditLimits::pagesPerCrawlLimit($project->user));
+            $projectCanSchedule = $project->user && \App\SiteAuditSchedule::allowedForUser($project->user);
+            $hasManage = !empty($teamAccessReady) || $sch || $projectCanSchedule;
         @endphp
         <article class="cabinet-sa-site">
             <div class="cabinet-sa-site__row">
@@ -78,7 +82,7 @@
                     @endif
                     @if($schOn && $sch->next_run_at)
                         <span class="cabinet-sa-chip cabinet-sa-chip--on">авто {{ $sch->next_run_at->format('d.m H:i') }}</span>
-                    @elseif($isProjectOwner && !empty($canSchedule))
+                    @elseif($projectCanSchedule)
                         <span class="cabinet-sa-chip cabinet-sa-chip--muted">авто выкл</span>
                     @endif
                 </div>
@@ -110,7 +114,7 @@
                         <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </summary>
                     <div class="cabinet-sa-site__more-body">
-                        @if($isProjectOwner && !empty($teamAccessReady))
+                        @if($canEditSettings && !empty($teamAccessReady))
                             <form method="POST" action="{{ route('pages.site-audit.project.team', $project->id) }}" class="cabinet-sa-site__team">
                                 @csrf
                                 <label class="form-label small mb-1" for="sa-team-{{ $project->id }}">Команда</label>
@@ -146,7 +150,7 @@
                             </form>
                         @endif
 
-                        @if($isProjectOwner && !empty($canSchedule))
+                        @if($canEditSettings && $projectCanSchedule)
                             <form method="POST" action="{{ route('pages.site-audit.schedule', $project->id) }}" class="cabinet-sa-project__schedule cabinet-sa-site__schedule mt-3" data-sa-tour="schedule">
                                 @csrf
                                 <div class="d-flex flex-wrap align-items-center gap-2">
@@ -229,8 +233,21 @@
                                     </div>
                                 </div>
                             </form>
-                        @elseif($isProjectOwner)
-                            <div class="small text-secondary mt-2">Авторасписание на бесплатном тарифе недоступно.</div>
+                        @elseif(!$canEditSettings)
+                            <div class="small mt-3">
+                                <div>Команда: {{ $teamTitle ?: 'Без команды' }}</div>
+                                <div>Авторасписание: {{ $schOn ? 'включено' : 'выключено' }}</div>
+                                @if($schOn)
+                                    <div>{{ ($scheduleFrequencies ?? [])[$sch->frequency] ?? $sch->frequency }} · {{ ($scheduleWeekdays ?? [])[$schWeekday] ?? '' }} · {{ sprintf('%02d:00', $schHour) }} МСК</div>
+                                    <div>Скорость: {{ $schSpeed }} · Потоки: {{ $schConc }} · Лимит страниц: {{ number_format($schPages, 0, '', ' ') }}</div>
+                                    @if($sch->next_run_at)
+                                        <div>Следующий запуск: {{ $sch->next_run_at->format('d.m.Y H:i') }} МСК</div>
+                                    @endif
+                                @endif
+                                <div class="text-secondary mt-1">Изменять настройки могут владелец, PM и аудитор.</div>
+                            </div>
+                        @else
+                            <div class="small text-secondary mt-2">Авторасписание недоступно на тарифе владельца проекта.</div>
                         @endif
 
                         @if($isProjectOwner && ($manageableChecklists ?? collect())->isNotEmpty())
