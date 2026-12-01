@@ -814,6 +814,7 @@
                 });
             })();
         </script>
+        <script src="{{ asset('js/cabinet-site-audit-schedule.js') }}?v={{ config('cabinet-site-audit.version') }}"></script>
         <script src="{{ asset('js/cabinet-site-audit-tour.js') }}?v={{ @filemtime(public_path('js/cabinet-site-audit-tour.js')) ?: time() }}"></script>
     @endslot
 @endcomponent

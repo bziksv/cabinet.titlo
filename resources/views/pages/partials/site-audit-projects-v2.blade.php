@@ -41,6 +41,8 @@
             $last = $project->crawls->first();
             $sch = ($schedules ?? collect())->get($project->id);
             $schSettings = ($sch && is_array($sch->settings_json)) ? $sch->settings_json : [];
+            $schMonthly = $sch && \App\SiteAuditSchedule::normalizeFrequency($sch->frequency) === 'monthly';
+            $schMonthDay = $sch ? $sch->monthDay() : now()->day;
             $schWeekday = (int) ($schSettings['weekday'] ?? now()->dayOfWeekIso);
             $schHour = (int) ($schSettings['hour'] ?? 4);
             $schSpeed = (string) ($schSettings['crawl_speed'] ?? 'normal');
@@ -167,7 +169,7 @@
                                     <div class="row g-2 align-items-end mt-1">
                                         <div class="col-6 col-md-3">
                                             <label class="form-label small mb-1" for="sa-sch-freq-{{ $project->id }}">Как часто</label>
-                                            <select name="frequency" id="sa-sch-freq-{{ $project->id }}" class="form-select form-select-sm">
+                                            <select data-sa-frequency name="frequency" id="sa-sch-freq-{{ $project->id }}" class="form-select form-select-sm">
                                                 @foreach(($scheduleFrequencies ?? []) as $freqCode => $freqLabel)
                                                     <option value="{{ $freqCode }}"
                                                         {{ ($sch ? \App\SiteAuditSchedule::normalizeFrequency($sch->frequency) : 'weekly') === $freqCode ? 'selected' : '' }}>
@@ -176,13 +178,22 @@
                                                 @endforeach
                                             </select>
                                         </div>
-                                        <div class="col-6 col-md-3">
+                                        <div class="col-6 col-md-3" data-sa-weekday {{ $schMonthly ? 'hidden' : '' }}>
                                             <label class="form-label small mb-1" for="sa-sch-wd-{{ $project->id }}">День</label>
                                             <select name="weekday" id="sa-sch-wd-{{ $project->id }}" class="form-select form-select-sm">
                                                 @foreach(($scheduleWeekdays ?? []) as $wd => $wdLabel)
                                                     <option value="{{ $wd }}" {{ (int) $schWeekday === (int) $wd ? 'selected' : '' }}>{{ $wdLabel }}</option>
                                                 @endforeach
                                             </select>
+                                        </div>
+                                        <div class="col-6 col-md-3" data-sa-month-day {{ !$schMonthly ? 'hidden' : '' }}>
+                                            <label class="form-label small mb-1" for="sa-sch-day-{{ $project->id }}">Число месяца</label>
+                                            <select name="month_day" id="sa-sch-day-{{ $project->id }}" class="form-select form-select-sm">
+                                                @for($day = 1; $day <= 31; $day++)
+                                                    <option value="{{ $day }}" {{ $schMonthDay === $day ? 'selected' : '' }}>{{ $day }}</option>
+                                                @endfor
+                                            </select>
+                                            <div class="form-text">Если выбранного числа нет в месяце, проверка запустится в последний день месяца.</div>
                                         </div>
                                         <div class="col-6 col-md-2">
                                             <label class="form-label small mb-1" for="sa-sch-hour-{{ $project->id }}">Час</label>
@@ -238,7 +249,7 @@
                                 <div>Команда: {{ $teamTitle ?: 'Без команды' }}</div>
                                 <div>Авторасписание: {{ $schOn ? 'включено' : 'выключено' }}</div>
                                 @if($schOn)
-                                    <div>{{ ($scheduleFrequencies ?? [])[$sch->frequency] ?? $sch->frequency }} · {{ ($scheduleWeekdays ?? [])[$schWeekday] ?? '' }} · {{ sprintf('%02d:00', $schHour) }} МСК</div>
+                                    <div>{{ ($scheduleFrequencies ?? [])[$sch->frequency] ?? $sch->frequency }} · @if($schMonthly) {{ $schMonthDay }}-го числа @else {{ ($scheduleWeekdays ?? [])[$schWeekday] ?? '' }} @endif · {{ sprintf('%02d:00', $schHour) }} МСК</div>
                                     <div>Скорость: {{ $schSpeed }} · Потоки: {{ $schConc }} · Лимит страниц: {{ number_format($schPages, 0, '', ' ') }}</div>
                                     @if($sch->next_run_at)
                                         <div>Следующий запуск: {{ $sch->next_run_at->format('d.m.Y H:i') }} МСК</div>

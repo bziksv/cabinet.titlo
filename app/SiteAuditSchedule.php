@@ -134,6 +134,27 @@ class SiteAuditSchedule extends Model
         $hour = self::normalizeHour($settings['hour'] ?? 4);
         $freq = self::normalizeFrequency($this->frequency);
 
+        if ($freq === self::FREQ_MONTHLY) {
+            $hasMonthDay = isset($settings['month_day']) && (int) $settings['month_day'] >= 1 && (int) $settings['month_day'] <= 31;
+            $day = $this->monthDay($from);
+            if (! $hasMonthDay) {
+                // Зафиксировать исходное число ДО перехода в короткий месяц.
+                $settings['month_day'] = $day;
+                $this->settings_json = $settings;
+                if ($this->next_run_at && $this->next_run_at->gt($from)) {
+                    return $this->next_run_at->copy();
+                }
+            }
+            $month = $from->copy()->startOfMonth();
+            for ($i = 0; $i < 2; $i++) {
+                $candidate = $month->copy()->day(min($day, $month->daysInMonth))->setTime($hour, 0, 0);
+                if ($candidate->gt($from)) {
+                    return $candidate;
+                }
+                $month->addMonth();
+            }
+        }
+
         // минимальный интервал после $from
         $minGapDays = 0;
         switch ($freq) {
@@ -142,9 +163,6 @@ class SiteAuditSchedule extends Model
                 break;
             case self::FREQ_TRIWEEKLY:
                 $minGapDays = 20;
-                break;
-            case self::FREQ_MONTHLY:
-                $minGapDays = 27;
                 break;
             case self::FREQ_WEEKLY:
             default:
@@ -167,6 +185,16 @@ class SiteAuditSchedule extends Model
         }
 
         return $from->copy()->addWeek()->startOfDay()->setTime($hour, 0, 0);
+    }
+
+    public function monthDay(?Carbon $fallbackFrom = null): int
+    {
+        $settings = is_array($this->settings_json) ? $this->settings_json : [];
+        $day = (int) ($settings['month_day'] ?? 0);
+        if ($day >= 1 && $day <= 31) {
+            return $day;
+        }
+        return (int) ($this->next_run_at ?: $fallbackFrom ?: Carbon::now())->day;
     }
 
     public function weekday(): int

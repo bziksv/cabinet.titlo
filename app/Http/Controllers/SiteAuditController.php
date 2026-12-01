@@ -1358,6 +1358,10 @@ class SiteAuditController extends Controller
         $user = $project->user;
         abort_unless($user, 404);
 
+        $request->validate(['month_day' => 'nullable|integer|min:1|max:31']);
+        $previousSchedule = SiteAuditSchedule::query()->where('project_id', $project->id)->where('user_id', $user->id)->first();
+        $monthDay = $request->input('month_day') ?: ($previousSchedule ? $previousSchedule->monthDay() : Carbon::now()->day);
+
         $enabled = $request->boolean('enabled', false);
         $frequency = SiteAuditSchedule::normalizeFrequency($request->input('frequency', SiteAuditSchedule::FREQ_WEEKLY));
         $weekday = SiteAuditSchedule::normalizeWeekday($request->input('weekday'));
@@ -1410,6 +1414,7 @@ class SiteAuditController extends Controller
             'concurrency' => $concurrency,
             'pages_limit' => $pagesLimit,
             'weekday' => $weekday,
+            'month_day' => (int) $monthDay,
             'hour' => $hour,
             'save_html' => 'off',
         ];
