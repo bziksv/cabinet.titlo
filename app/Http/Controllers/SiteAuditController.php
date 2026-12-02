@@ -393,6 +393,177 @@ class SiteAuditController extends Controller
         return redirect()->route('pages.site-audit')->with('status', $msg);
     }
 
+    /** Save only submitted card sections; exceptions always roll back every section. */
+    public function saveProjectSettings(Request $request, int $id): JsonResponse
+    {
+        // This endpoint is JSON-only, including framework validation/auth error responses.
+        $request->headers->set('Accept', 'application/json');
+        abort_if(DemoCabinet::isCurrentUser(), 403);
+        $user = Auth::user();
+        abort_unless($user, 401);
+
+        $input = $request->only(['team', 'schedule', 'checklist']);
+        if (isset($input['schedule']) && is_array($input['schedule'])) {
+            foreach (['pages_limit', 'concurrency'] as $key) {
+                if (isset($input['schedule'][$key]) && is_string($input['schedule'][$key])) {
+                    $input['schedule'][$key] = preg_replace('/[\s\x{00a0}\x{202f}]+/u', '', $input['schedule'][$key]);
+                }
+            }
+        }
+        $rules = [
+            'team' => 'sometimes|required|array',
+            'team.team_id' => 'present|nullable|integer|min:0',
+            'schedule' => 'sometimes|required|array',
+            'schedule.enabled' => 'required|boolean',
+            'schedule.frequency' => 'sometimes|required|in:' . implode(',', SiteAuditSchedule::FREQUENCIES),
+            'schedule.weekday' => 'sometimes|nullable|integer|min:1|max:7',
+            'schedule.month_day' => 'sometimes|nullable|integer|min:1|max:31',
+            'schedule.hour' => 'sometimes|required|integer|min:0|max:23',
+            'schedule.pages_limit' => 'sometimes|nullable|integer|min:1',
+            'schedule.concurrency' => 'sometimes|nullable|integer|min:1',
+            'schedule.crawl_speed' => 'sometimes|required|string|in:' . implode(',', array_keys(config('site_audit.speed_presets', ['normal' => []]))),
+            'checklist' => 'sometimes|required|array',
+            'checklist.checklist_project_id' => 'present|nullable|integer|min:0',
+            'checklist.enabled' => 'sometimes|boolean',
+            'checklist.severities' => 'sometimes|array',
+            'checklist.severities.*' => 'string|in:' . implode(',', \App\SiteAuditChecklistLink::ALLOWED_SEVERITIES),
+            'checklist.stage_mode' => 'sometimes|in:smart,single',
+            'checklist.fallback_stage_key' => 'sometimes|nullable|string|max:100',
+            'checklist.default_role' => 'sometimes|in:owner,pm,shared,any',
+            'checklist.due_days_critical' => 'sometimes|integer|min:0|max:60',
+            'checklist.due_days_important' => 'sometimes|integer|min:0|max:60',
+            'checklist.due_days_other' => 'sometimes|integer|min:0|max:90',
+        ];
+        // Child required/present rules apply only when that card section was submitted.
+        foreach (array_keys($rules) as $key) {
+            $section = explode('.', $key)[0];
+            if (strpos($key, '.') !== false && ! array_key_exists($section, $input)) {
+                unset($rules[$key]);
+            }
+        }
+        \Illuminate\Support\Facades\Validator::make($input, $rules)->validate();
+        if ($input === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['settings' => 'Не выбраны настройки для сохранения.']);
+        }
+
+        $result = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $user, $input) {
+            $project = SiteAuditProject::query()->where('id', $id)->lockForUpdate()->firstOrFail();
+            abort_unless($project->canEditSettingsBy((int) $user->id), 403);
+            // Authorize using the original team before it can be changed or disconnected.
+            if (array_key_exists('checklist', $input)) {
+                abort_unless($project->isOwnedBy((int) $user->id), 403);
+            }
+
+            if (array_key_exists('team', $input)) {
+                if (! SiteAuditProject::teamColumnReady()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['team.team_id' => 'Команды пока недоступны (нужна миграция).']);
+                }
+                $teamId = (int) ($input['team']['team_id'] ?? 0);
+                $team = $teamId > 0 ? app(SeoChecklistService::class)->findAccessibleTeam((int) $user->id, $teamId) : null;
+                if ($teamId > 0 && ! $team) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['team.team_id' => 'Команда не найдена или недоступна.']);
+                }
+                $project->team_id = $team ? $team->id : null;
+                $project->save();
+            }
+
+            if (array_key_exists('schedule', $input)) {
+                $this->persistProjectCardSchedule($project, $input['schedule']);
+            }
+            if (array_key_exists('checklist', $input)) {
+                $this->persistProjectCardChecklist($project, $input['checklist'], (int) $user->id);
+            }
+
+            $schedule = SiteAuditSchedule::query()->where('project_id', $project->id)
+                ->where('user_id', $project->user_id)->first();
+            $enabled = $schedule && $schedule->enabled;
+            $when = $enabled && $schedule->next_run_at ? $schedule->next_run_at->format('d.m.Y H:i') : null;
+
+            return [
+                'ok' => true,
+                'project_id' => (int) $project->id,
+                'team_id' => $project->team_id ? (int) $project->team_id : null,
+                'team_title' => $project->team_id && SiteAuditProject::teamColumnReady() ? optional($project->team)->title : null,
+                'schedule_enabled' => (bool) $enabled,
+                'next_run_at' => $when,
+                'message' => 'Настройки сохранены.' . ($when ? ' Следующий запуск: ' . $when . '.' : ''),
+            ];
+        });
+
+        return new JsonResponse($result);
+    }
+
+    private function persistProjectCardSchedule(SiteAuditProject $project, array $data): void
+    {
+        // Lock the owner as well: different projects share this account's schedule quota.
+        $owner = User::query()->where('id', $project->user_id)->lockForUpdate()->firstOrFail();
+        $schedule = SiteAuditSchedule::query()->where('user_id', $owner->id)->where('project_id', $project->id)->first();
+        if (! (bool) $data['enabled']) {
+            if ($schedule) {
+                $schedule->delete();
+            }
+            return;
+        }
+        if (! SiteAuditSchedule::allowedForUser($owner)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['schedule.enabled' => 'Авторасписание недоступно на тарифе владельца проекта.']);
+        }
+        if ((! $schedule || ! $schedule->enabled) && ! SiteAuditLimits::canEnableSchedule($owner, $project->id)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['schedule.enabled' => 'Лимит авторасписаний исчерпан. Отключите другое или увеличьте тариф.']);
+        }
+        $previous = $schedule;
+        $oldSettings = $previous ? (array) $previous->settings_json : [];
+        $frequency = $data['frequency'] ?? ($previous ? $previous->frequency : SiteAuditSchedule::FREQ_WEEKLY);
+        $weekday = SiteAuditSchedule::normalizeWeekday($data['weekday'] ?? ($previous ? $previous->weekday() : null));
+        $monthDay = (int) ($data['month_day'] ?? ($previous ? $previous->monthDay() : Carbon::now()->day));
+        $hour = SiteAuditSchedule::normalizeHour($data['hour'] ?? ($previous ? $previous->hour() : 4));
+        // Crawl limits/speed are not timing changes; inactive calendar controls do not move a run.
+        $timingChanged = ! $previous || ! $previous->enabled || ! $previous->next_run_at
+            || $previous->frequency !== $frequency || $previous->hour() !== $hour
+            || ($frequency === SiteAuditSchedule::FREQ_MONTHLY ? $previous->monthDay() !== $monthDay : $previous->weekday() !== $weekday);
+        $schedule = $schedule ?: new SiteAuditSchedule(['user_id' => $owner->id, 'project_id' => $project->id]);
+        $schedule->domain = $project->domain;
+        $schedule->enabled = true;
+        $schedule->frequency = $frequency;
+        $schedule->settings_json = [
+            'crawl_speed' => $data['crawl_speed'] ?? ($oldSettings['crawl_speed'] ?? 'normal'),
+            'concurrency' => SiteAuditLimits::resolveConcurrency($owner, $data['concurrency'] ?? ($oldSettings['concurrency'] ?? 1)),
+            'pages_limit' => SiteAuditLimits::resolvePagesLimit($owner, $data['pages_limit'] ?? ($oldSettings['pages_limit'] ?? null)),
+            'weekday' => $weekday, 'month_day' => $monthDay, 'hour' => $hour, 'save_html' => 'off',
+        ];
+        if ($timingChanged) {
+            $schedule->next_run_at = $schedule->computeNextRun(Carbon::now());
+        }
+        $schedule->save();
+    }
+
+    private function persistProjectCardChecklist(SiteAuditProject $project, array $data, int $userId): void
+    {
+        if (! \App\SiteAuditChecklistLink::tableReady()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['checklist.checklist_project_id' => 'Таблица связей с чеклистом не готова (нужна миграция).']);
+        }
+        $checklistId = (int) ($data['checklist_project_id'] ?? 0);
+        if ($checklistId < 1) {
+            \App\SiteAuditChecklistLink::query()->where('site_audit_project_id', $project->id)->delete();
+            return;
+        }
+        $checklist = \App\SeoChecklist\SeoChecklistProject::query()->find($checklistId);
+        if (! $checklist || $checklist->status === 'archived' || ! app(SeoChecklistService::class)->canManageProject($checklist, $userId)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['checklist.checklist_project_id' => 'Нет прав на выбранную доску SEO-чеклиста.']);
+        }
+        \App\SiteAuditChecklistLink::query()->updateOrCreate(['site_audit_project_id' => $project->id], [
+            'checklist_project_id' => $checklistId,
+            'enabled' => (bool) ($data['enabled'] ?? true),
+            'severities_json' => ! empty($data['severities']) ? array_values(array_unique($data['severities'])) : \App\SiteAuditChecklistLink::DEFAULT_SEVERITIES,
+            'stage_mode' => $data['stage_mode'] ?? 'smart',
+            'fallback_stage_key' => trim($data['fallback_stage_key'] ?? '') ?: 'audits',
+            'default_role' => $data['default_role'] ?? 'owner',
+            'due_days_critical' => $data['due_days_critical'] ?? 3,
+            'due_days_important' => $data['due_days_important'] ?? 7,
+            'due_days_other' => $data['due_days_other'] ?? 14,
+            'created_by' => $userId,
+        ]);
+    }
+
     public function assignProjectTeam(Request $request, int $id): RedirectResponse
     {
         if (DemoCabinet::isCurrentUser()) {

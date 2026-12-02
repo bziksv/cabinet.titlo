@@ -333,6 +333,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('site-audit/admin/promote', 'SiteAuditAdminController@promoteWaiting')->name('pages.site-audit.admin.promote')->middleware(['permission:Site audit', 'role:Super Admin|admin']);
     Route::post('site-audit/start', 'SiteAuditController@start')->name('pages.site-audit.start')->middleware('permission:Site audit');
     Route::delete('site-audit/project/{id}', 'SiteAuditController@destroyProject')->name('pages.site-audit.project.destroy')->middleware('permission:Site audit');
+    Route::post('site-audit/project/{id}/settings', 'SiteAuditController@saveProjectSettings')->name('pages.site-audit.project.settings')->middleware('permission:Site audit');
     Route::post('site-audit/project/{id}/team', 'SiteAuditController@assignProjectTeam')->name('pages.site-audit.project.team')->middleware('permission:Site audit');
     Route::post('site-audit/project/{id}/schedule', 'SiteAuditController@saveSchedule')->name('pages.site-audit.schedule')->middleware('permission:Site audit');
     Route::post('site-audit/project/{id}/checklist-link', 'SiteAuditController@saveChecklistLink')->name('pages.site-audit.checklist-link')->middleware('permission:Site audit');

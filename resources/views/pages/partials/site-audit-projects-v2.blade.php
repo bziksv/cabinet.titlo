@@ -59,7 +59,7 @@
             $projectCanSchedule = $project->user && \App\SiteAuditSchedule::allowedForUser($project->user);
             $hasManage = !empty($teamAccessReady) || $sch || $projectCanSchedule;
         @endphp
-        <article class="cabinet-sa-site">
+        <article class="cabinet-sa-site" data-sa-project-card>
             <div class="cabinet-sa-site__row">
                 <div class="cabinet-sa-site__main min-w-0">
                     <div class="cabinet-sa-site__domain text-truncate">{{ $project->domain }}</div>
@@ -75,6 +75,7 @@
                 </div>
 
                 <div class="cabinet-sa-site__chips" data-sa-pro>
+                    <span data-sa-settings-chips class="d-contents">
                     @if($teamTitle)
                         <span class="cabinet-sa-chip">{{ $teamTitle }}</span>
                     @elseif($isProjectOwner)
@@ -87,6 +88,7 @@
                     @elseif($projectCanSchedule)
                         <span class="cabinet-sa-chip cabinet-sa-chip--muted">авто выкл</span>
                     @endif
+                    </span>
                 </div>
 
                 <div class="cabinet-sa-site__actions">
@@ -116,12 +118,13 @@
                         <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </summary>
                     <div class="cabinet-sa-site__more-body">
+                        <form method="POST" action="{{ route('pages.site-audit.project.settings', $project->id) }}" data-sa-settings-form>
+                            @csrf
                         @if($canEditSettings && !empty($teamAccessReady))
-                            <form method="POST" action="{{ route('pages.site-audit.project.team', $project->id) }}" class="cabinet-sa-site__team">
-                                @csrf
+                            <div class="cabinet-sa-site__team" data-sa-settings-section="team">
                                 <label class="form-label small mb-1" for="sa-team-{{ $project->id }}">Команда</label>
                                 <div class="d-flex flex-wrap gap-2 align-items-center">
-                                    <select name="team_id" id="sa-team-{{ $project->id }}" class="form-select form-select-sm" style="min-width:12rem;max-width:18rem">
+                                    <select name="team[team_id]" id="sa-team-{{ $project->id }}" class="form-select form-select-sm" style="min-width:12rem;max-width:18rem">
                                         <option value="0">Без команды</option>
                                         @foreach(($checklistTeams ?? []) as $team)
                                             <option value="{{ $team->id }}" @if((int) ($project->team_id ?? 0) === (int) $team->id) selected @endif>
@@ -130,7 +133,6 @@
                                             </option>
                                         @endforeach
                                     </select>
-                                    <button type="submit" class="btn btn-sm btn-outline-primary">Сохранить</button>
                                     <button type="button"
                                             class="btn btn-sm btn-outline-secondary"
                                             data-bs-toggle="modal"
@@ -149,27 +151,24 @@
                                         <a href="{{ route('profile.index') }}#team">Профиль → Моя команда</a>.
                                     </div>
                                 @endif
-                            </form>
+                            </div>
                         @endif
 
                         @if($canEditSettings && $projectCanSchedule)
-                            <form method="POST" action="{{ route('pages.site-audit.schedule', $project->id) }}" class="cabinet-sa-project__schedule cabinet-sa-site__schedule mt-3" data-sa-tour="schedule">
-                                @csrf
+                            <div class="cabinet-sa-project__schedule cabinet-sa-site__schedule mt-3" data-sa-tour="schedule" data-sa-settings-section="schedule">
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <div class="form-check mb-0">
                                         <input type="checkbox" class="form-check-input" id="sa-sch-{{ $project->id }}"
-                                               name="enabled" value="1" {{ $schOn ? 'checked' : '' }}>
+                                               name="schedule[enabled]" value="1" {{ $schOn ? 'checked' : '' }}>
                                         <label class="form-check-label fw-medium" for="sa-sch-{{ $project->id }}">Авторасписание</label>
                                     </div>
-                                    @if($schOn && $sch->next_run_at)
-                                        <span class="badge text-bg-primary">след. {{ $sch->next_run_at->format('d.m.Y H:i') }} МСК</span>
-                                    @endif
+                                    <span data-sa-settings-next class="badge text-bg-primary" {{ !($schOn && $sch->next_run_at) ? 'hidden' : '' }}>@if($schOn && $sch->next_run_at)след. {{ $sch->next_run_at->format('d.m.Y H:i') }} МСК@endif</span>
                                 </div>
                                 <div class="cabinet-sa-project__schedule-body">
-                                    <div class="row g-2 align-items-end mt-1">
-                                        <div class="col-6 col-md-3">
+                                    <div class="row g-3 align-items-start mt-1">
+                                        <div class="col-6 col-lg-4">
                                             <label class="form-label small mb-1" for="sa-sch-freq-{{ $project->id }}">Как часто</label>
-                                            <select data-sa-frequency name="frequency" id="sa-sch-freq-{{ $project->id }}" class="form-select form-select-sm">
+                                            <select data-sa-frequency name="schedule[frequency]" id="sa-sch-freq-{{ $project->id }}" class="form-select form-select-sm">
                                                 @foreach(($scheduleFrequencies ?? []) as $freqCode => $freqLabel)
                                                     <option value="{{ $freqCode }}"
                                                         {{ ($sch ? \App\SiteAuditSchedule::normalizeFrequency($sch->frequency) : 'weekly') === $freqCode ? 'selected' : '' }}>
@@ -178,26 +177,25 @@
                                                 @endforeach
                                             </select>
                                         </div>
-                                        <div class="col-6 col-md-3" data-sa-weekday {{ $schMonthly ? 'hidden' : '' }}>
-                                            <label class="form-label small mb-1" for="sa-sch-wd-{{ $project->id }}">День</label>
-                                            <select name="weekday" id="sa-sch-wd-{{ $project->id }}" class="form-select form-select-sm">
+                                        <div class="col-6 col-lg-4" data-sa-weekday {{ $schMonthly ? 'hidden' : '' }}>
+                                            <label class="form-label small mb-1" for="sa-sch-wd-{{ $project->id }}">День недели</label>
+                                            <select name="schedule[weekday]" id="sa-sch-wd-{{ $project->id }}" class="form-select form-select-sm">
                                                 @foreach(($scheduleWeekdays ?? []) as $wd => $wdLabel)
                                                     <option value="{{ $wd }}" {{ (int) $schWeekday === (int) $wd ? 'selected' : '' }}>{{ $wdLabel }}</option>
                                                 @endforeach
                                             </select>
                                         </div>
-                                        <div class="col-6 col-md-3" data-sa-month-day {{ !$schMonthly ? 'hidden' : '' }}>
+                                        <div class="col-6 col-lg-4" data-sa-month-day {{ !$schMonthly ? 'hidden' : '' }}>
                                             <label class="form-label small mb-1" for="sa-sch-day-{{ $project->id }}">Число месяца</label>
-                                            <select name="month_day" id="sa-sch-day-{{ $project->id }}" class="form-select form-select-sm">
+                                            <select name="schedule[month_day]" id="sa-sch-day-{{ $project->id }}" class="form-select form-select-sm">
                                                 @for($day = 1; $day <= 31; $day++)
                                                     <option value="{{ $day }}" {{ $schMonthDay === $day ? 'selected' : '' }}>{{ $day }}</option>
                                                 @endfor
                                             </select>
-                                            <div class="form-text">Если выбранного числа нет в месяце, проверка запустится в последний день месяца.</div>
                                         </div>
-                                        <div class="col-6 col-md-2">
-                                            <label class="form-label small mb-1" for="sa-sch-hour-{{ $project->id }}">Час</label>
-                                            <select name="hour" id="sa-sch-hour-{{ $project->id }}" class="form-select form-select-sm">
+                                        <div class="col-6 col-lg-4">
+                                            <label class="form-label small mb-1" for="sa-sch-hour-{{ $project->id }}">Время, МСК</label>
+                                            <select name="schedule[hour]" id="sa-sch-hour-{{ $project->id }}" class="form-select form-select-sm">
                                                 @php
                                                     $peakHours = [11, 12, 13, 14];
                                                     if (in_array($schHour, $peakHours, true)) {
@@ -213,37 +211,38 @@
                                                 @endfor
                                             </select>
                                         </div>
-                                        <div class="col-6 col-md-2">
+                                    </div>
+                                    <p class="form-text mt-2 mb-0" data-sa-month-hint {{ !$schMonthly ? 'hidden' : '' }}>Если выбранного числа нет в месяце, проверка запустится в последний день месяца.</p>
+                                    <div class="row g-3 mt-1">
+                                        <div class="col-6 col-lg-4">
                                             <label class="form-label small mb-1" for="sa-sch-speed-{{ $project->id }}">Скорость</label>
-                                            <select name="crawl_speed" id="sa-sch-speed-{{ $project->id }}" class="form-select form-select-sm">
+                                            <select name="schedule[crawl_speed]" id="sa-sch-speed-{{ $project->id }}" class="form-select form-select-sm">
                                                 <option value="slow" {{ $schSpeed === 'slow' ? 'selected' : '' }}>slow</option>
                                                 <option value="normal" {{ $schSpeed === 'normal' ? 'selected' : '' }}>normal</option>
                                                 <option value="fast" {{ $schSpeed === 'fast' ? 'selected' : '' }}>fast</option>
                                                 <option value="turbo" {{ $schSpeed === 'turbo' ? 'selected' : '' }}>turbo</option>
                                             </select>
                                         </div>
-                                        <div class="col-6 col-md-1">
-                                            <label class="form-label small mb-1" for="sa-sch-conc-{{ $project->id }}">Пот.</label>
-                                            <select name="concurrency" id="sa-sch-conc-{{ $project->id }}" class="form-select form-select-sm">
+                                        <div class="col-6 col-lg-4">
+                                            <label class="form-label small mb-1" for="sa-sch-conc-{{ $project->id }}">Потоки</label>
+                                            <select name="schedule[concurrency]" id="sa-sch-conc-{{ $project->id }}" class="form-select form-select-sm">
                                                 @for($n = 1; $n <= $maxConc; $n++)
                                                     <option value="{{ $n }}" {{ $schConc === $n ? 'selected' : '' }}>{{ $n }}</option>
                                                 @endfor
                                             </select>
                                         </div>
-                                        <div class="col-6 col-md-2">
-                                            <label class="form-label small mb-1" for="sa-sch-limit-{{ $project->id }}">Лимит</label>
-                                            <input type="text" class="form-control form-control-sm sa-num-space" name="pages_limit"
+                                        <div class="col-6 col-lg-4">
+                                            <label class="form-label small mb-1" for="sa-sch-limit-{{ $project->id }}">Лимит страниц</label>
+                                            <input type="text" class="form-control form-control-sm sa-num-space" name="schedule[pages_limit]"
                                                    id="sa-sch-limit-{{ $project->id }}"
                                                    inputmode="numeric" autocomplete="off"
                                                    value="{{ number_format((int) min($schPages, $maxPages), 0, '', ' ') }}"
                                                    data-min="1" data-max="{{ $maxPages }}">
                                         </div>
-                                        <div class="col-6 col-md-2">
-                                            <button type="submit" class="btn btn-sm btn-primary w-100">OK</button>
-                                        </div>
                                     </div>
+
                                 </div>
-                            </form>
+                            </div>
                         @elseif(!$canEditSettings)
                             <div class="small mt-3">
                                 <div>Команда: {{ $teamTitle ?: 'Без команды' }}</div>
@@ -276,12 +275,11 @@
                                 })->values();
                             @endphp
                             <div class="cabinet-sa-project__checklist mt-3 pt-3 border-top">
-                                <form method="POST" action="{{ route('pages.site-audit.checklist-link', $project->id) }}">
-                                    @csrf
+                                <div data-sa-settings-section="checklist">
                                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                                         <div class="form-check mb-0">
                                             <input type="checkbox" class="form-check-input" id="sa-cl-on-{{ $project->id }}"
-                                                   name="enabled" value="1" {{ ($clLink && $clEnabled) || !$clLink ? 'checked' : '' }}>
+                                                   name="checklist[enabled]" value="1" {{ ($clLink && $clEnabled) || !$clLink ? 'checked' : '' }}>
                                             <label class="form-check-label fw-medium" for="sa-cl-on-{{ $project->id }}">Автозадачи в SEO-чеклист</label>
                                         </div>
                                         @if($clLink && $clLink->last_synced_at)
@@ -296,7 +294,7 @@
                                     <div class="row g-2 align-items-end">
                                         <div class="col-12 col-md-6">
                                             <label class="form-label small mb-1" for="sa-cl-proj-{{ $project->id }}">Доска чеклиста</label>
-                                            <select name="checklist_project_id"
+                                            <select name="checklist[checklist_project_id]"
                                                     id="sa-cl-proj-{{ $project->id }}"
                                                     class="form-select form-select-sm"
                                                     data-sa-checklist-select
@@ -314,14 +312,14 @@
                                         </div>
                                         <div class="col-6 col-md-3">
                                             <label class="form-label small mb-1" for="sa-cl-mode-{{ $project->id }}">Этапы</label>
-                                            <select name="stage_mode" id="sa-cl-mode-{{ $project->id }}" class="form-select form-select-sm">
+                                            <select name="checklist[stage_mode]" id="sa-cl-mode-{{ $project->id }}" class="form-select form-select-sm">
                                                 <option value="smart" {{ $clMode === 'smart' ? 'selected' : '' }}>По смыслу</option>
                                                 <option value="single" {{ $clMode === 'single' ? 'selected' : '' }}>В «SEO-аудиты»</option>
                                             </select>
                                         </div>
                                         <div class="col-6 col-md-3">
                                             <label class="form-label small mb-1" for="sa-cl-role-{{ $project->id }}">Роль</label>
-                                            <select name="default_role" id="sa-cl-role-{{ $project->id }}" class="form-select form-select-sm">
+                                            <select name="checklist[default_role]" id="sa-cl-role-{{ $project->id }}" class="form-select form-select-sm">
                                                 <option value="owner" {{ $clRole === 'owner' ? 'selected' : '' }}>Ответственный</option>
                                                 <option value="pm" {{ $clRole === 'pm' ? 'selected' : '' }}>PM</option>
                                                 <option value="shared" {{ $clRole === 'shared' ? 'selected' : '' }}>Общая</option>
@@ -330,15 +328,24 @@
                                     </div>
                                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
                                         <div class="d-flex flex-wrap align-items-center gap-3 small">
-                                            <label class="mb-0"><input type="checkbox" name="severities[]" value="critical" {{ in_array('critical', $clSevs, true) ? 'checked' : '' }}> Критичные</label>
-                                            <label class="mb-0"><input type="checkbox" name="severities[]" value="important" {{ in_array('important', $clSevs, true) ? 'checked' : '' }}> Важные</label>
-                                            <label class="mb-0"><input type="checkbox" name="severities[]" value="warning" {{ in_array('warning', $clSevs, true) ? 'checked' : '' }}> Предупреждения</label>
+                                            <label class="mb-0"><input type="checkbox" name="checklist[severities][]" value="critical" {{ in_array('critical', $clSevs, true) ? 'checked' : '' }}> Критичные</label>
+                                            <label class="mb-0"><input type="checkbox" name="checklist[severities][]" value="important" {{ in_array('important', $clSevs, true) ? 'checked' : '' }}> Важные</label>
+                                            <label class="mb-0"><input type="checkbox" name="checklist[severities][]" value="warning" {{ in_array('warning', $clSevs, true) ? 'checked' : '' }}> Предупреждения</label>
                                         </div>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <button type="submit" class="btn btn-sm btn-primary">Сохранить</button>
-                                        </div>
+
                                     </div>
-                                </form>
+                                </div>
+
+                            </div>
+                        @endif
+                            @if($canEditSettings)
+                                <div class="d-flex flex-wrap align-items-center justify-content-end gap-3 mt-3 pt-3 border-top">
+                                    <span class="small" data-sa-settings-status role="status" aria-live="polite"></span>
+                                    <button type="submit" class="btn btn-sm btn-primary" data-sa-settings-save>Сохранить настройки</button>
+                                </div>
+                            @endif
+                        </form>
+                        @if($isProjectOwner && ($manageableChecklists ?? collect())->isNotEmpty())
                                 @if($clLink)
                                     <form method="POST" action="{{ route('pages.site-audit.checklist-sync', $project->id) }}" class="mt-2 d-flex align-items-center gap-2">
                                         @csrf
@@ -346,7 +353,6 @@
                                         <a href="{{ route('pages.seo-checklist.show', ['id' => $clLink->checklist_project_id]) }}" class="small">Открыть доску →</a>
                                     </form>
                                 @endif
-                            </div>
                         @endif
                     </div>
                 </details>
