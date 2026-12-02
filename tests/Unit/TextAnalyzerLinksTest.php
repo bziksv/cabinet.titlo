@@ -70,6 +70,6 @@ class TextAnalyzerLinksTest extends TestCase
 
         $this->assertStringContainsString('<p>хвост</p>', $cleared);
         $this->assertStringNotContainsString('ссылка', $cleared);
-        $this->assertGreaterThan(20000, mb_strlen(strip_tags($cleared)));
+        $this->assertSame($body . 'хвост', strip_tags($cleared));
     }
 }
