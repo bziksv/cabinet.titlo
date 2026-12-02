@@ -77,6 +77,4 @@ return [
         '/wordstat-keywords',
     ],
 
-    /** URL регистрации с маркетинга */
-    'register_hint' => 'https://titlo.ru/register/',
 ];

@@ -45,8 +45,7 @@ class DemoCabinetController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        $to = (string) config('cabinet-demo-cabinet.register_hint', 'https://titlo.ru/');
-
-        return redirect()->away($to);
+        // Локальные именованные маршруты: без внешнего URL и открытого редиректа.
+        return redirect()->route($request->input('destination') === 'register' ? 'register' : 'login');
     }
 }

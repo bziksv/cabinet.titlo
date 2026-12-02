@@ -6,7 +6,11 @@
                 — только просмотр готовых результатов. Запуски, сохранения и изменения отключены.
             </p>
             <div class="cabinet-demo-banner__actions">
-                <a href="{{ url('/register') }}" class="btn btn-sm btn-primary">Регистрация</a>
+                <form method="post" action="{{ route('demo-cabinet.exit') }}" class="d-inline">
+                    @csrf
+                    <input type="hidden" name="destination" value="register">
+                    <button type="submit" class="btn btn-sm btn-primary">Регистрация</button>
+                </form>
                 <form method="post" action="{{ route('demo-cabinet.exit') }}" class="d-inline">
                     @csrf
                     <button type="submit" class="btn btn-sm btn-outline-secondary">Выйти из демо</button>
