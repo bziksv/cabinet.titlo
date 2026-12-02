@@ -124,7 +124,7 @@
                             </label>
                             <label>
                                 <span>{{ __('Task') }}</span>
-                                <select name="title" class="form-select form-select-sm" required data-sc-task-title data-placeholder="Выберите задачу из шаблона или введите свою">
+                                <select name="title" class="form-select form-select-sm" required data-sc-task-title data-placeholder="Выберите из шаблона или введите своё — Enter не нужен">
                                     <option value=""></option>
                                 </select>
                             </label>
@@ -491,6 +491,7 @@
                 });
             })();
         </script>
+        <script src="{{ asset('js/cabinet-checklist-task-title.js') }}?v={{ config('cabinet-seo-checklist.version') }}"></script>
     @endslot
 @endcomponent
 

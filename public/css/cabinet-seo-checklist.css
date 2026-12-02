@@ -8961,3 +8961,5 @@ html.cabinet-sc-lightbox-open {
     border-left-color: transparent;
     border-right-color: #0f172a;
 }
+
+.cabinet-sc-stage-add__form > .select2-container { flex: 1 1 16rem; min-width: 0; width: auto !important; }

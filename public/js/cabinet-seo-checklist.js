@@ -1812,8 +1812,11 @@
         if (!form || !window.CabinetAjaxForm) return;
         var data = (e.detail && e.detail.data) || {};
         var newId = data.item && data.item.id;
-        var titleInput = form.querySelector('input[name="title"]');
+        var titleInput = form.querySelector('[name="title"]');
         form.reset();
+        if (titleInput && titleInput.matches('[data-sc-board-task-title]') && window.jQuery) {
+            window.jQuery(titleInput).val(null).trigger('change');
+        }
         if (titleInput) titleInput.focus();
         updateProgress(data.progress);
         if (!newId) return;

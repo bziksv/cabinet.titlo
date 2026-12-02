@@ -1,8 +1,13 @@
+@php
+    $boardTaskTitlesMap = \App\Support\ChecklistTaskSuggestions::forTemplate($project->template);
+@endphp
 @component('component.card', [
     'titleHtml' => cabinet_sc_module_title_html(),
     'documentTitle' => cabinet_sc_document_title($project->domain ?: ($project->title ?: __('Projects'))),
 ])
     @slot('css')
+        <link rel="stylesheet" href="{{ asset('plugins/select2/css/select2.min.css') }}">
+        <link rel="stylesheet" href="{{ asset('plugins/select2-bootstrap4-theme/select2-bootstrap4.min.css') }}">
         <link rel="stylesheet" href="{{ asset('css/cabinet-seo-checklist.css') }}?v={{ @filemtime(public_path('css/cabinet-seo-checklist.css')) ?: time() }}">
     @endslot
 
@@ -1018,11 +1023,12 @@
                                 @csrf
                                 <input type="hidden" name="stage_key" value="{{ $stage['key'] }}">
                                 <input type="hidden" name="include_in_report" value="1">
-                                <input type="text"
-                                       name="title"
-                                       class="form-control form-control-sm cabinet-sc-stage-add__title"
-                                       required
-                                       placeholder="{{ __('New task') }}…">
+                                <select name="title" class="form-select form-select-sm cabinet-sc-stage-add__title" required data-sc-board-task-title data-placeholder="Выберите из шаблона или введите своё — Enter не нужен">
+                                    <option value=""></option>
+                                    @foreach(($boardTaskTitlesMap[(string) $stage['key']] ?? []) as $suggestedTitle)
+                                        <option value="{{ $suggestedTitle }}">{{ $suggestedTitle }}</option>
+                                    @endforeach
+                                </select>
                                 <input type="date"
                                        name="due_at"
                                        class="form-control form-control-sm cabinet-sc-stage-add__date"
@@ -1049,11 +1055,32 @@
     @include('pages.partials.seo-checklist-status-modal')
 
     @slot('js')
+        <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
+        <script>
+            (function () {
+                function init(scope) {
+                    if (!window.jQuery || !jQuery.fn.select2) return;
+                    jQuery(scope).find('[data-sc-board-task-title]').each(function () {
+                        var select = jQuery(this);
+                        if (select.data('select2')) return;
+                        select.select2({ theme: 'bootstrap4', width: '100%', tags: true,
+                            placeholder: select.data('placeholder'), allowClear: true,
+                            createTag: function (params) { var text = params.term.trim(); return text ? { id: text, text: text } : null; }
+                        });
+                    });
+                }
+                document.addEventListener('toggle', function (e) {
+                    if (e.target.matches('.cabinet-sc-stage-add') && e.target.open) init(e.target);
+                }, true);
+                document.querySelectorAll('.cabinet-sc-stage-add[open]').forEach(init);
+            })();
+        </script>
         <script src="{{ asset('js/cabinet-ajax-form.js') }}?v={{ @filemtime(public_path('js/cabinet-ajax-form.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist-hub.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist-hub.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist-attach.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist-attach.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist-status-modal.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist-status-modal.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist-notes.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist-notes.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist.js')) ?: time() }}"></script>
+        <script src="{{ asset('js/cabinet-checklist-task-title.js') }}?v={{ config('cabinet-seo-checklist.version') }}"></script>
     @endslot
 @endcomponent
