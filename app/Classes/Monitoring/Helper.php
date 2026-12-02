@@ -8,31 +8,25 @@ use Illuminate\Support\Collection;
 
 class Helper
 {
-    static public function calculateTopPercentByPositions(Collection $positions, int $desired)
+    static public function calculateTopPercentByPositions(Collection $positions, int $desired, ?int $keywordCount = null)
     {
-        if($positions->isEmpty())
+        $itemsCount = $keywordCount ?? $positions->count();
+        if ($itemsCount <= 0) {
             return 0;
+        }
 
-        foreach ($positions as $position)
-
-            if(!$position)
-                return 0;
-
-        $itemsCount = $positions->count();
-        $desiredCount = $positions->filter(function ($val) use ($desired){
-            return $val <= $desired;
+        $desiredCount = $positions->filter(static function ($position) use ($desired) {
+            return is_numeric($position) && $position > 0 && $position <= $desired;
         })->count();
 
-        $totalPercent = round(($desiredCount / $itemsCount) * 100, 2);
-
-        return $totalPercent;
+        return round(($desiredCount / $itemsCount) * 100, 2);
     }
 
     static public function differentTopPercent($a, $b)
     {
         $total = round($a - $b, 2);
 
-        if(!$total || !$b)
+        if(!$total)
             return '';
 
         if($total > 0){

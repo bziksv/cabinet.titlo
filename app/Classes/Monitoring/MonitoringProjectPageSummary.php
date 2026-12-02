@@ -134,8 +134,8 @@ class MonitoringProjectPageSummary
     private static function liveForAllRegions(MonitoringProject $project, array $snapshotSummary = []): array
     {
         $positions = self::latestPositionValues($project);
-        $calc = new PositionsPercentCalculate($positions);
         $words = (int) $project->keywords()->count();
+        $calc = new PositionsPercentCalculate($positions, $words * $project->searchengines()->count());
 
         $engineIds = $project->searchengines()->pluck('id');
         $latestAt = MonitoringPosition::query()
@@ -181,13 +181,12 @@ class MonitoringProjectPageSummary
         }
 
         $positions = self::latestPositionValues($project, [$engine->id]);
-        $calc = new PositionsPercentCalculate($positions);
+        $words = (int) $project->keywords()->count();
+        $calc = new PositionsPercentCalculate($positions, $words);
 
         $latestAt = MonitoringPosition::query()
             ->where('monitoring_searchengine_id', $engine->id)
             ->max('updated_at');
-
-        $words = (int) $project->keywords()->count();
 
         return [
             'words' => $words,

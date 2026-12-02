@@ -423,6 +423,15 @@
             chart: chartType,
         })
             .done(function (apiData) {
+                const actualBucket = apiData && apiData._meta && apiData._meta.bucket;
+                if (actualBucket) {
+                    const actualRange = { day: 'days', week: 'weeks', month: 'month' }[actualBucket];
+                    if (actualRange && actualRange !== rangeVal) {
+                        chartCfg.range = actualRange;
+                        $wrap.data('chartSettings', chartCfg);
+                        $wrap.find('.cabinet-mon-v2-child-chart-range').val(actualRange);
+                    }
+                }
                 const normalized = normalizeChildChartApiData(apiData, preset, metric);
                 updateChildRegionChart(canvas, normalized, metric, preset);
             })

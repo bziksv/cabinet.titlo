@@ -9,10 +9,12 @@ use Illuminate\Support\Collection;
 class PositionsPercentCalculate
 {
     protected $positions;
+    protected $keywordCount;
 
-    public function __construct(Collection $positions)
+    public function __construct(Collection $positions, ?int $keywordCount = null)
     {
         $this->positions = $positions;
+        $this->keywordCount = $keywordCount;
     }
 
     public function top1()
@@ -52,6 +54,6 @@ class PositionsPercentCalculate
 
     private function calculate($position)
     {
-        return Helper::calculateTopPercentByPositions($this->positions, $position);
+        return Helper::calculateTopPercentByPositions($this->positions, $position, $this->keywordCount);
     }
 }

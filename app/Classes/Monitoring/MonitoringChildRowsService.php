@@ -127,7 +127,7 @@ class MonitoringChildRowsService
     {
         $ver = (int) Cache::get('monitoring_child_rows_ver:' . $projectId, 0);
 
-        return sprintf('monitoring_child_rows:%d:%s:v%d:p9', $projectId, $groupKey, $ver);
+        return sprintf('monitoring_child_rows:%d:%s:v%d:p10', $projectId, $groupKey, $ver);
     }
 
     /**
@@ -244,9 +244,9 @@ class MonitoringChildRowsService
         return ['version' => 2, 'points' => $points];
     }
 
-    private function pushMonthSnapshot($engine, $monthPositions, $prices, int $subMonth): void
+    private function pushMonthSnapshot($engine, $monthPositions, $prices, int $subMonth, int $keywordCount): void
     {
-        $row = $this->metrics->calculateTopPercent($monthPositions, $engine, $prices, false);
+        $row = $this->metrics->calculateTopPercent($monthPositions, $engine, $prices, false, $keywordCount);
         $row->snapshot_sub_month = $subMonth;
         $row->snapshot_period_label = $this->snapshotPeriodLabel($subMonth);
         $engine->data->push($row);
@@ -344,7 +344,7 @@ class MonitoringChildRowsService
                     continue;
                 }
                 $prices = $pricesByEngine[$engine->id] ?? collect();
-                $this->pushMonthSnapshot($engine, $monthPositions, $prices, (int) $month);
+                $this->pushMonthSnapshot($engine, $monthPositions, $prices, (int) $month, count($keywordIds));
             }
         }
     }
@@ -428,17 +428,17 @@ class MonitoringChildRowsService
     }
 
     /**
-     * @return int[]|null null = без фильтра по ключевым словам
+     * @return int[] Все ключи проекта или выбранной группы, включая ключи без позиций
      */
-    private function keywordFilterIds(MonitoringProject $project, $groupId): ?array
+    private function keywordFilterIds(MonitoringProject $project, $groupId): array
     {
         if (!$groupId) {
-            return null;
+            return $project->keywords()->pluck('id')->all();
         }
 
         $section = $project->groups()->find($groupId);
         if (!$section) {
-            return null;
+            return $project->keywords()->pluck('id')->all();
         }
 
         return $section->keywords()->pluck('id')->all();

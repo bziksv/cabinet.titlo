@@ -488,14 +488,17 @@ class MonitoringController extends Controller
     /**
      * @param Collection|null $priceByKeyword предзагруженные цены (monitoring_keyword_id => row)
      * @param bool $withinMonthDelta true — дельта в скобках: первая vs вторая проверка внутри месяца (legacy)
+     * @param int|null $keywordCount Все ключи проекта/группы, включая ключи без позиций
      */
     public function calculateTopPercent(
         Collection $positions,
         $model,
         $priceByKeyword = null,
-        bool $withinMonthDelta = true
+        bool $withinMonthDelta = true,
+        ?int $keywordCount = null
     ) {
         $engine = clone $model;
+        $keywordCount = $keywordCount ?? (int) $model->project->keywords()->count();
 
         $percents = [
             'top_1' => 1,
@@ -513,17 +516,18 @@ class MonitoringController extends Controller
         }
 
         foreach ($percents as $name => $percent) {
-            $first = Helper::calculateTopPercentByPositions($pos->pluck('first.position'), $percent);
+            $first = Helper::calculateTopPercentByPositions($pos->pluck('first.position'), $percent, $keywordCount);
             if ($withinMonthDelta) {
-                $last = Helper::calculateTopPercentByPositions($pos->pluck('last.position'), $percent);
+                $last = Helper::calculateTopPercentByPositions($pos->pluck('last.position'), $percent, $keywordCount);
                 $engine->$name = $first . Helper::differentTopPercent($first, $last);
             } else {
                 $engine->{$name . '_raw'} = $first;
                 $engine->$name = (string) $first;
             }
         }
-        $engine->middle_position = round($pos->pluck('first')->sum('position') / $pos->pluck('first')->count(), 2);
-        $engine->latest_created = $pos->pluck('first')->last()->created_at;
+        $engine->middle_position = $pos->isEmpty() ? 0 : round($pos->pluck('first')->sum('position') / $pos->pluck('first')->count(), 2);
+        $latest = $pos->pluck('first')->last();
+        $engine->latest_created = $latest ? $latest->created_at : null;
 
         $mastered = new Mastered($pos->pluck('first'), $priceByKeyword);
         $engine->mastered = $mastered->total();

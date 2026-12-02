@@ -185,11 +185,16 @@ class MonitoringChartsController extends Controller
      */
     private function wrapChartMeta(Request $request, array $chart): array
     {
+        [$start, $end] = MonitoringChartPositionSeries::parseDateRange($request->input('dateRange'));
+        $chart['_meta'] = [
+            'bucket' => MonitoringChartPositionSeries::resolveBucket($request->input('range'), $start, $end),
+            'requested_range' => $request->input('range'),
+        ];
         if ($request->boolean('intersect')) {
-            $chart['_meta'] = [
+            $chart['_meta'] = array_merge($chart['_meta'], [
                 'intersected' => true,
                 'keywords' => $this->keywords->count(),
-            ];
+            ]);
         }
 
         return $chart;
@@ -518,10 +523,10 @@ class MonitoringChartsController extends Controller
         }
 
         $count = $positions->filter(function ($val) use ($top) {
-            return $val <= $top;
+            return $val > 0 && $val <= $top;
         })->count();
 
-        return min(100, round(($count / $items) * 100, 1));
+        return min(100, round(($count / $items) * 100, 2));
     }
 
     /**

@@ -108,7 +108,11 @@ class ProjectData
 
     private function percentCalc()
     {
-        $percentOfTop = new PositionsPercentCalculate($this->positions->pluck('position'));
+        // Across regions the sample consists of all keyword × region pairs, not only returned positions.
+        $percentOfTop = new PositionsPercentCalculate(
+            $this->positions->pluck('position'),
+            $this->queries->count() * $this->project->searchengines->count()
+        );
 
         $this->result['top1'] = $percentOfTop->top1();
         $this->result['top3'] = $percentOfTop->top3();

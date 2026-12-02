@@ -145,16 +145,15 @@ class MonitoringChartPositionSeries
 
         foreach ($rows->groupBy('monitoring_searchengine_id') as $engineId => $engineRows) {
             $series = collect();
-            foreach ($engineRows->groupBy(function ($row) use ($bucket) {
-                return self::labelFromBucket($row->pos_bucket, $bucket);
-            }) as $label => $items) {
+            foreach ($engineRows->groupBy('pos_bucket') as $items) {
+                $label = Carbon::parse($items->max('snapshot_date'))->format('d.m.Y');
                 $positions = $items->unique('monitoring_keyword_id')->pluck('position')->map(function ($pos) {
                     return (int) $pos;
                 });
                 $inTop = $positions->filter(function ($pos) use ($top) {
-                    return $pos <= $top;
+                    return $pos > 0 && $pos <= $top;
                 })->count();
-                $series->put($label, min(100, round(($inTop / $keywordCount) * 100, 1)));
+                $series->put($label, min(100, round(($inTop / $keywordCount) * 100, 2)));
             }
             $out[(int) $engineId] = $series->sortBy(function ($_, $label) {
                 return self::labelSortKey((string) $label);
@@ -180,12 +179,11 @@ class MonitoringChartPositionSeries
     ): Collection {
         $rows = self::aggregatedRows($projectId, $groupId, $keywordIds, [$engineId], $start, $end, $bucket, false);
 
-        return $rows->groupBy(function ($row) use ($bucket) {
-            return self::labelFromBucket($row->pos_bucket, $bucket);
-        })->map(function ($items) {
-            return $items->unique('monitoring_keyword_id')->pluck('position')->map(function ($pos) {
+        return $rows->groupBy('pos_bucket')->mapWithKeys(function ($items) {
+            $label = Carbon::parse($items->max('snapshot_date'))->format('d.m.Y');
+            return [$label => $items->unique('monitoring_keyword_id')->pluck('position')->map(function ($pos) {
                 return (int) $pos;
-            })->values();
+            })->values()];
         })->sortBy(function ($_, $label) {
             return self::labelSortKey((string) $label);
         });
@@ -270,7 +268,7 @@ class MonitoringChartPositionSeries
         $latestSub
             ->selectRaw(
                 'mp.monitoring_keyword_id, mp.monitoring_searchengine_id, '
-                . $bucketExpr . ' as pos_bucket, MAX(mp.id) as latest_id'
+                . $bucketExpr . ' as pos_bucket, MAX(DATE(mp.created_at)) as snapshot_date, MAX(mp.id) as latest_id'
             )
             ->groupBy('mp.monitoring_keyword_id', 'mp.monitoring_searchengine_id', DB::raw($bucketExpr));
 
@@ -281,14 +279,14 @@ class MonitoringChartPositionSeries
 
         if ($aggregateMiddle) {
             return $query
-                ->selectRaw('p.monitoring_searchengine_id, latest.pos_bucket, ROUND(AVG(p.position)) as middle')
+                ->selectRaw('p.monitoring_searchengine_id, latest.pos_bucket, MAX(latest.snapshot_date) as snapshot_date, ROUND(AVG(p.position)) as middle')
                 ->groupBy('p.monitoring_searchengine_id', 'latest.pos_bucket')
                 ->orderBy('latest.pos_bucket')
                 ->get();
         }
 
         return $query
-            ->selectRaw('p.monitoring_keyword_id, p.monitoring_searchengine_id, latest.pos_bucket, p.position')
+            ->selectRaw('p.monitoring_keyword_id, p.monitoring_searchengine_id, latest.pos_bucket, latest.snapshot_date, p.position')
             ->orderBy('latest.pos_bucket')
             ->get();
     }
@@ -392,7 +390,7 @@ class MonitoringChartPositionSeries
     {
         $series = collect();
         foreach ($rows as $row) {
-            $label = self::labelFromBucket($row->pos_bucket, $bucket);
+            $label = Carbon::parse($row->snapshot_date)->format('d.m.Y');
             $series->put($label, (int) $row->middle);
         }
 
