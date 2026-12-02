@@ -124,7 +124,9 @@
                             </label>
                             <label>
                                 <span>{{ __('Task') }}</span>
-                                <input type="text" name="title" class="form-control form-control-sm" required placeholder="{{ __('New task') }}…">
+                                <select name="title" class="form-select form-select-sm" required data-sc-task-title data-placeholder="Выберите задачу из шаблона или введите свою">
+                                    <option value=""></option>
+                                </select>
                             </label>
                             <label>
                                 <span>{{ __('Stage') }}</span>
@@ -366,6 +368,25 @@
                 }
 
                 var stagesMap = @json($projectStagesMap);
+                var taskTitlesMap = @json($projectTaskTitlesMap ?? []);
+                var $title = jQuery('[data-sc-task-title]');
+                var draftKey = 'cabinet-sc-my-task-context';
+                function syncTaskTitles() {
+                    var typed = $title.val() || '';
+                    var titles = (taskTitlesMap[String($proj.val())] || {})[String($stage.val())] || [];
+                    $title.empty().append(jQuery('<option>').val('').text(''));
+                    titles.forEach(function (title) { $title.append(jQuery('<option>').val(title).text(title)); });
+                    if (typed && titles.indexOf(typed) < 0) $title.append(jQuery('<option>').val(typed).text(typed));
+                    $title.val(typed).trigger('change.select2');
+                }
+                $title.select2({ theme: 'bootstrap4', width: '100%', tags: true,
+                    placeholder: $title.data('placeholder'), allowClear: true,
+                    language: select2Lang,
+                    createTag: function (params) {
+                        var text = params.term.trim();
+                        return text ? { id: text, text: text } : null;
+                    }
+                });
                 var $proj = jQuery('[data-sc-my-task-project]');
                 var $stage = jQuery('[data-sc-my-task-stage]');
 
@@ -376,7 +397,9 @@
                     list.forEach(function (st) {
                         $stage.append(jQuery('<option>').val(st.key).text(st.title));
                     });
+                    syncTaskTitles();
                 }
+                $stage.on('change', syncTaskTitles);
 
                 if ($proj.length) {
                     $proj.select2({
@@ -389,9 +412,15 @@
                     $proj.on('change', function () {
                         syncStages(jQuery(this).val());
                     });
-                    var initialProj = ($el.length && $el.val()) || $proj.find('option[value!=""]').first().val() || '';
+                    var savedContext = {};
+                    try { savedContext = JSON.parse(sessionStorage.getItem(draftKey) || '{}'); } catch (ignore) {}
+                    var savedProject = $proj.find('option').filter(function () { return this.value === String(savedContext.project || ''); }).val();
+                    var initialProj = savedProject || ($el.length && $el.val()) || $proj.find('option[value!=""]').first().val() || '';
                     if (initialProj) {
                         $proj.val(initialProj).trigger('change');
+                        if (savedProject && $stage.find('option').filter(function () { return this.value === String(savedContext.stage || ''); }).length) {
+                            $stage.val(savedContext.stage).trigger('change');
+                        }
                     }
                 }
 
@@ -447,6 +476,9 @@
                         return r.json().catch(function () { return { ok: false, message: 'Ошибка сервера' }; });
                     }).then(function (data) {
                         if (data && data.ok) {
+                            if ($f.find('[data-sc-task-title]').length) {
+                                try { sessionStorage.setItem(draftKey, JSON.stringify({ project: pid, stage: $f.find('[name="stage_key"]').val() })); } catch (ignore) {}
+                            }
                             window.location.reload();
                             return;
                         }

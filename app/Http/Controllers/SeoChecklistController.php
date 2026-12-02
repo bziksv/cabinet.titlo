@@ -127,7 +127,7 @@ class SeoChecklistController extends Controller
 
         $activeProjects = $this->service->accessibleProjectsQuery($userId)
             ->where('status', 'active')
-            ->with('template:id,title,code,stages_json')
+            ->with(['template:id,title,code,stages_json', 'template.tasks:id,template_id,stage_key,title,sort'])
             ->orderBy('domain')
             ->get(['id', 'user_id', 'team_id', 'domain', 'title', 'template_id', 'status']);
 
@@ -136,6 +136,7 @@ class SeoChecklistController extends Controller
         })->values();
 
         $projectStagesMap = [];
+        $projectTaskTitlesMap = [];
         foreach ($manageableProjects as $proj) {
             $stagesMeta = $this->service->resolveTemplateStages($proj->template);
             $list = [];
@@ -146,6 +147,7 @@ class SeoChecklistController extends Controller
                 ];
             }
             $projectStagesMap[(int) $proj->id] = $list;
+            $projectTaskTitlesMap[(int) $proj->id] = \App\Support\ChecklistTaskSuggestions::forTemplate($proj->template);
         }
 
         return view('pages.seo-checklist-my-tasks', [
@@ -153,6 +155,7 @@ class SeoChecklistController extends Controller
             'filterProjects' => $activeProjects,
             'manageableProjects' => $manageableProjects,
             'projectStagesMap' => $projectStagesMap,
+            'projectTaskTitlesMap' => $projectTaskTitlesMap,
             'membershipRolesByProject' => $plan['membership_roles'] ?? [],
             'roleLabels' => $this->roleLabels(),
             'statusLabels' => $this->statusLabels(),

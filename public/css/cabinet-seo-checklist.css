@@ -8947,3 +8947,17 @@ html.cabinet-sc-lightbox-open {
     color: #075985;
     text-decoration: none;
 }
+
+/* В строке задачи иконка отчёта близка к левому краю: пузырь раскрывается вправо. */
+.cabinet-sc-report-flag:not(.cabinet-sc-report-flag--form)[data-tip]:hover::after,
+.cabinet-sc-report-flag:not(.cabinet-sc-report-flag--form)[data-tip]:focus-within::after {
+    left: calc(100% + 8px);
+    right: auto;
+}
+.cabinet-sc-report-flag:not(.cabinet-sc-report-flag--form)[data-tip]:hover::before,
+.cabinet-sc-report-flag:not(.cabinet-sc-report-flag--form)[data-tip]:focus-within::before {
+    left: calc(100% + 2px);
+    right: auto;
+    border-left-color: transparent;
+    border-right-color: #0f172a;
+}
