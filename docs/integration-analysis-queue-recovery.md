@@ -78,3 +78,7 @@ The test builds only in-memory SQLite tables, applies the real additive migratio
 uses the real DatabaseQueue. It never bootstraps the application or reads .env DB targets.
 MySQL advisory locking and cross-process InnoDB concurrency still need rollout smoke;
 SQLite verifies transaction rollback, sequential idempotency, and the local lock path.
+
+## 2026-12-03 — API priority
+
+New external API analyses and recovery replacements enqueue to `relevance_normal_priority`. The finishing job inherits the prepare queue. UI priority selection and already queued jobs are unchanged.

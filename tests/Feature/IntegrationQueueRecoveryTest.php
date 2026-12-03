@@ -102,6 +102,7 @@ class IntegrationQueueRecoveryTest extends TestCase
         $this->assertSame(1, DB::table('jobs')->count());
         $this->assertSame((int) DB::table('jobs')->value('id'), (int) $a->fresh()->queue_job_id);
         $this->assertNotEmpty($a->fresh()->queue_dispatch_token);
+        $this->assertSame('relevance_normal_priority', DB::table('jobs')->value('queue'));
     }
 
     public function testDispatchAndTrackingRollBackTogether(): void
@@ -151,6 +152,7 @@ class IntegrationQueueRecoveryTest extends TestCase
         $this->assertSame(1, DB::table('jobs')->count());
         $this->assertNotSame($old->queue_dispatch_token, $new->queue_dispatch_token);
         $this->assertSame(1, $new->request_payload['queue_retries']);
+        $this->assertSame('relevance_normal_priority', DB::table('jobs')->where('id', $new->queue_job_id)->value('queue'));
         $this->runRecovery();
         $this->assertSame(1, DB::table('jobs')->count());
         $this->assertFalse($dispatcher->markRunning($a->id, $old->queue_dispatch_token));
@@ -235,8 +237,8 @@ class IntegrationQueueRecoveryTest extends TestCase
         $a = $a->fresh();
         $this->assertTrue($d->markRunning($a->id, $a->queue_dispatch_token));
         $job = new \App\Jobs\Relevance\RunRelevanceAnalyseQueue((new \ReflectionClass(\App\Relevance::class))->newInstanceWithoutConstructor());
-        $d->dispatchFinish($a->id, $a->queue_dispatch_token, $job, 'relevance_high_priority');
-        $d->dispatchFinish($a->id, $a->queue_dispatch_token, $job, 'relevance_high_priority');
+        $d->dispatchFinish($a->id, $a->queue_dispatch_token, $job, 'relevance_normal_priority');
+        $d->dispatchFinish($a->id, $a->queue_dispatch_token, $job, 'relevance_normal_priority');
         $this->assertSame(2, DB::table('jobs')->count());
         $this->assertSame('finish', $a->fresh()->queue_stage);
         $this->assertFalse($d->markRunning($a->id, $a->queue_dispatch_token));

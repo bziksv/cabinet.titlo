@@ -43,9 +43,9 @@ class IntegrationAnalysisDispatcher
         $job = new RelevanceAnalyseQueue($row->request_payload, false, (int) $row->user_id, 'full');
         $job->integrationAnalysisId = (int) $row->id;
         $job->integrationDispatchToken = $token;
-        $job->onConnection('database')->onQueue(RelevanceController::HIGH_QUEUE);
+        $job->onConnection('database')->onQueue(RelevanceController::NORMAL_QUEUE);
         // Laravel 6 PendingDispatch does not expose the inserted ID; push does.
-        $row->queue_job_id = Queue::connection('database')->push($job, '', RelevanceController::HIGH_QUEUE);
+        $row->queue_job_id = Queue::connection('database')->push($job, '', RelevanceController::NORMAL_QUEUE);
         $row->queue_dispatch_token = $token;
         $row->queue_stage = 'prepare';
         $row->queue_enqueued_at = now();
