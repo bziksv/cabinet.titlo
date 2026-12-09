@@ -12,7 +12,7 @@
         </div>
 
         <p class="text-secondary small mb-3">
-            Ключи для модулей магазинов (релевантность и генерация текстов). Передавайте заголовок
+            Ключи для внешних интеграций: анализ релевантности и генерация текстов. Справочник методов — ниже. Передавайте заголовок
             <code>Authorization: Bearer titlo_…</code>.
         </p>
 
@@ -112,18 +112,6 @@
             </div>
         </div>
 
-        <div class="card mt-3">
-            <div class="card-body small text-secondary">
-                <div class="fw-semibold text-dark mb-1">API base</div>
-                <code>{{ url('/api/v1') }}</code>
-                <ul class="mt-2 mb-0">
-                    <li><code>POST /relevance/analyses</code> — запуск анализа</li>
-                    <li><code>GET /relevance/analyses/{id}</code> — статус</li>
-                    <li><code>GET /relevance/histories/{id}/missing-phrases</code></li>
-                    <li><code>POST /ai/generate</code> — category | preview | detail | phrase (или <code>items[]</code> до 30 фраз)</li>
-                    <li><code>POST /relevance/batches</code> — пачка до 100 items</li>
-                </ul>
-            </div>
-        </div>
+        @include('integration.partials.api-reference')
     </div>
 @endsection
