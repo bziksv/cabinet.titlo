@@ -112,6 +112,18 @@
             </div>
         </div>
 
+        @if(\App\User::isUserAdmin())
+            <div class="alert alert-info mt-3 mb-0" id="api-integration-priority-admin">
+                <strong>Очереди публичного API</strong>
+                <ul class="mb-0 mt-2">
+                    <li><code>POST /api/v1/relevance/analyses</code> — релевантность: <strong>normal</strong>.</li>
+                    <li><code>POST /api/v1/relevance/batches</code> — постановка пачки и анализы её элементов: <strong>normal</strong>.</li>
+                    <li><code>POST /api/v1/ai/generate</code> — очередь генерации <code>ai_generation</code> (это отдельная очередь, не high/medium/normal релевантности).</li>
+                </ul>
+                <small>Приоритет определяет порядок выбора следующего задания воркером; уже выполняющуюся задачу он не прерывает. Запросы кабинета используют свою настройку приоритета и этот блок не меняет.</small>
+            </div>
+        @endif
+
         @include('integration.partials.api-reference')
     </div>
 @endsection
