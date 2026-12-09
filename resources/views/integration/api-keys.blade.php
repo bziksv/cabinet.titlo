@@ -74,6 +74,7 @@
                         <th>{{ __('Created') }}</th>
                         <th>{{ __('Last used') }}</th>
                         <th>{{ __('Status') }}</th>
+                        @if(!empty($isIntegrationAdmin))<th>Приоритет релевантности</th>@endif
                         <th></th>
                     </tr>
                     </thead>
@@ -91,6 +92,23 @@
                                     <span class="badge bg-success">{{ __('Active') }}</span>
                                 @endif
                             </td>
+                            @if(!empty($isIntegrationAdmin))
+                                <td>
+                                    @if(!$key->revoked_at)
+                                        <form method="post" action="{{ route('integration.api-keys.priority', $key->id) }}" class="d-flex gap-2 align-items-center">
+                                            @csrf
+                                            <select name="relevance_queue" class="form-select form-select-sm" aria-label="Приоритет ключа {{ $key->name }}">
+                                                @foreach($integrationPriorities as $priority => $label)
+                                                    <option value="{{ $priority }}" {{ \App\Support\IntegrationRelevancePriority::normalize($key->relevance_queue) === $priority ? 'selected' : '' }}>{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">Сохранить</button>
+                                        </form>
+                                    @else
+                                        {{ \App\Support\IntegrationRelevancePriority::label($key->relevance_queue) }}
+                                    @endif
+                                </td>
+                            @endif
                             <td class="text-end">
                                 @if(!$key->revoked_at)
                                     <form method="post" action="{{ route('integration.api-keys.destroy', $key->id) }}"
@@ -104,7 +122,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-secondary">Ключей пока нет.</td>
+                            <td colspan="{{ !empty($isIntegrationAdmin) ? 7 : 6 }}" class="text-secondary">Ключей пока нет.</td>
                         </tr>
                     @endforelse
                     </tbody>
@@ -112,15 +130,11 @@
             </div>
         </div>
 
-        @if(\App\User::isUserAdmin())
-            <div class="alert alert-info mt-3 mb-0" id="api-integration-priority-admin">
-                <strong>Очереди публичного API</strong>
-                <ul class="mb-0 mt-2">
-                    <li><code>POST /api/v1/relevance/analyses</code> — релевантность: <strong>normal</strong>.</li>
-                    <li><code>POST /api/v1/relevance/batches</code> — постановка пачки и анализы её элементов: <strong>normal</strong>.</li>
-                    <li><code>POST /api/v1/ai/generate</code> — очередь генерации <code>ai_generation</code> (это отдельная очередь, не high/medium/normal релевантности).</li>
-                </ul>
-                <small>Приоритет определяет порядок выбора следующего задания воркером; уже выполняющуюся задачу он не прерывает. Запросы кабинета используют свою настройку приоритета и этот блок не меняет.</small>
+        @if(!empty($isIntegrationAdmin))
+            <div class="alert alert-info mt-3 mb-0">
+                Приоритет меняется в строке API-ключа: «Высокий», «Средний», «Обычный».
+                Выбор применяется к новым анализам и новым API-пачкам этого ключа. Уже поставленные задания не перемещаются.
+                Финальный этап наследует очередь запуска. Генерация текстов использует отдельную очередь <code>ai_generation</code>.
             </div>
         @endif
 

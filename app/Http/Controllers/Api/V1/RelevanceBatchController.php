@@ -86,7 +86,7 @@ class RelevanceBatchController extends Controller
         $batch->save();
 
         ProcessIntegrationBatchJob::dispatch($batch->id)
-            ->onQueue('relevance_normal_priority')
+            ->onQueue(\App\Support\IntegrationRelevancePriority::normalize(optional($apiKey)->relevance_queue))
             ->onConnection('database');
 
         \App\Support\RelevanceLocalQueueGuard::ensureWorkers();

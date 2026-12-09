@@ -17,6 +17,7 @@ class IntegrationApiKey extends Model
         'scopes',
         'last_used_at',
         'revoked_at',
+        'relevance_queue',
     ];
 
     protected $casts = [

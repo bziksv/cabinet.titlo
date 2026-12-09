@@ -288,6 +288,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('integration/api-keys', 'IntegrationApiKeysController@index')->name('integration.api-keys.index');
     Route::post('integration/api-keys', 'IntegrationApiKeysController@store')->name('integration.api-keys.store');
+    Route::post('integration/api-keys/{id}/priority', 'IntegrationApiKeysController@updatePriority')->name('integration.api-keys.priority');
     Route::delete('integration/api-keys/{id}', 'IntegrationApiKeysController@destroy')
         ->name('integration.api-keys.destroy')
         ->where('id', '[0-9]+');

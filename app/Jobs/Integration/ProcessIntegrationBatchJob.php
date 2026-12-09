@@ -47,6 +47,7 @@ class ProcessIntegrationBatchJob implements ShouldQueue
             : null;
 
         $batch->status = IntegrationBatch::STATUS_RUNNING;
+        $priority = \App\Support\IntegrationRelevancePriority::normalize(optional($apiKey)->relevance_queue);
         $batch->save();
 
         foreach ($batch->items as $item) {
@@ -86,7 +87,7 @@ class ProcessIntegrationBatchJob implements ShouldQueue
             // Delay a bit so we don't stampede SERP
             self::dispatch($batch->id)
                 ->delay(now()->addSeconds(15))
-                ->onQueue($this->queue ?: 'relevance_normal_priority')
+                ->onQueue($this->queue ?: $priority)
                 ->onConnection('database');
         } elseif (!$hasRunning) {
             $batch->done_items = $batch->items()->where('status', IntegrationBatchItem::STATUS_DONE)->count();
@@ -99,7 +100,7 @@ class ProcessIntegrationBatchJob implements ShouldQueue
             // Still running — schedule a refresh pass
             RefreshIntegrationBatchJob::dispatch($batch->id)
                 ->delay(now()->addSeconds(20))
-                ->onQueue($this->queue ?: 'relevance_normal_priority')
+                ->onQueue($this->queue ?: $priority)
                 ->onConnection('database');
         }
     }

@@ -78,6 +78,7 @@ class RelevanceAnalysisService
         Auth::setUser($user);
 
         $payload = [
+            '_integration_queue' => \App\Support\IntegrationRelevancePriority::normalize(optional($apiKey)->relevance_queue),
             '_launch_source' => 'api',
             '_launch_mode' => isset($input['_integration_batch_id']) ? 'batch' : 'single',
             '_launch_id' => (string) ($input['_integration_batch_id'] ?? ''),
