@@ -1412,6 +1412,7 @@
             $('#cabinet-ta-mode-url').toggleClass('active', mode === 'url');
             $('#cabinet-ta-mode-batch').toggleClass('active', isBatch);
             $('#cabinet-ta-panel-text').toggleClass('d-none', mode !== 'text');
+            if (mode === 'text' && window.cabinetTaTextEditor) window.cabinetTaTextEditor.refresh();
             $('#cabinet-ta-panel-url').toggleClass('d-none', mode !== 'url');
             $('#cabinet-ta-panel-batch').toggleClass('d-none', !isBatch);
             $('#cabinet-ta-submit').toggleClass('d-none', isBatch);
@@ -1501,93 +1502,14 @@
     }
 
     function initVisualTextEditor() {
-        var ta = document.getElementById('cabinet-ta-textarea');
-        if (!ta) {
-            return;
+        if (window.cabinetTaInitEditor) {
+            window.cabinetTaTextEditor = window.cabinetTaInitEditor(scheduleCostEstimate);
         }
-
-        function syncEstimate() {
-            scheduleCostEstimate();
-        }
-
-        if (typeof window.jQuery === 'undefined' || !window.jQuery.fn.ckeditor || typeof window.CKEDITOR === 'undefined') {
-            $(ta).on('input', syncEstimate);
-            return;
-        }
-
-        window.jQuery(ta).ckeditor({
-            language: 'ru',
-            height: 320,
-            toolbar: [
-                { name: 'basicstyles', items: ['Bold', 'Italic', 'Underline', 'Strike'] },
-                { name: 'paragraph', items: ['NumberedList', 'BulletedList', '-', 'Outdent', 'Indent'] },
-                { name: 'links', items: ['Link', 'Unlink'] },
-                { name: 'insert', items: ['Table', 'HorizontalRule'] },
-                { name: 'styles', items: ['Format'] },
-            ],
-        });
-
-        var editor = window.CKEDITOR.instances['cabinet-ta-textarea'];
-        if (!editor) {
-            $(ta).on('input', syncEstimate);
-            return;
-        }
-
-        editor.on('change', syncEstimate);
-        editor.on('paste', function () {
-            setTimeout(syncEstimate, 0);
-        });
-
-        editor.on('contentDom', function () {
-            var editable = editor.editable();
-            if (!editable) {
-                return;
-            }
-            editable.attachListener(editable, 'keydown', function (evt) {
-                var domEvent = evt.data.$;
-                var key = evt.data.getKey();
-                var isSelectAll = (domEvent.ctrlKey || domEvent.metaKey) && (key === 65 || domEvent.keyCode === 65);
-                if (!isSelectAll) {
-                    return;
-                }
-                evt.stop();
-                try {
-                    editor.execCommand('selectAll');
-                } catch (e) {
-                    /* ignore */
-                }
-                return false;
-            }, null, null, 1);
-        });
-
-        document.addEventListener('keydown', function (e) {
-            if (!(e.ctrlKey || e.metaKey) || (e.key !== 'a' && e.keyCode !== 65)) {
-                return;
-            }
-            if (!editor.focusManager || !editor.focusManager.hasFocus) {
-                return;
-            }
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            try {
-                editor.execCommand('selectAll');
-            } catch (err) {
-                /* ignore */
-            }
-        }, true);
-
-        $('#cabinet-ta-form').on('submit', function () {
-            if (editor && editor.updateElement) {
-                editor.updateElement();
-            }
-        });
-
-        window.cabinetTaCkEditor = editor;
     }
 
     function getAnalyzerTextForEstimate() {
-        if (window.cabinetTaCkEditor && window.cabinetTaCkEditor.getData) {
-            return window.cabinetTaCkEditor.getData() || '';
+        if (window.cabinetTaTextEditor && window.cabinetTaTextEditor.getData) {
+            return window.cabinetTaTextEditor.getData() || '';
         }
         return ($('#cabinet-ta-textarea').val() || '');
     }

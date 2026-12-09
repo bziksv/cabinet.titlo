@@ -4,6 +4,7 @@
     'titleHtml' => e(__('Text Analyse')) . view('text-analyse.partials.version-badge', ['version' => $cabinetTaPageVersion])->render(),
 ])
     @slot('css')
+        @include('partials.cabinet-html-editor-codemirror', ['part' => 'css'])
         <link rel="stylesheet" href="{{ asset('css/cabinet-text-analyzer.css') }}?v={{ @filemtime(public_path('css/cabinet-text-analyzer.css')) ?: time() }}">
         <link rel="stylesheet" href="{{ asset('css/cabinet-esenin-text-check.css') }}?v={{ @filemtime(public_path('css/cabinet-esenin-text-check.css')) ?: time() }}">
     @endslot
@@ -47,6 +48,8 @@
     @slot('js')
         <script src="{{ asset('plugins/chart.js/3.9.1/chart.js') }}"></script>
         @include('partials.cabinet-html-editor-ckeditor')
+        @include('partials.cabinet-html-editor-codemirror', ['part' => 'js'])
+        <script src="{{ asset('js/cabinet-ta-editor.js') }}?v={{ @filemtime(public_path('js/cabinet-ta-editor.js')) }}"></script>
         @include('text-analyse.partials.scripts')
     @endslot
 @endcomponent

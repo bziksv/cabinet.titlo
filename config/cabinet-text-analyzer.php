@@ -6,7 +6,7 @@ return [
      * Стабильная база PDF/UI: 6.9s. Дальнейшие правки — +0.1 или суффикс dev.
      * Журнал: titlo.ru/docs/cabinet-text-analyzer-changelog.md
      */
-    'version' => '8.6',
+    'version' => '8.7',
 
     /** Макс. URL/текстов в пакетной проверке */
     'batch_max' => 20,

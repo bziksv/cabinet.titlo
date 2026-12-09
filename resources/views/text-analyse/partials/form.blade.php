@@ -71,14 +71,7 @@
 
         <div id="cabinet-ta-panel-text" class="cabinet-ta-panel {{ $mode !== 'text' ? 'd-none' : '' }}">
             <label class="form-label fw-semibold" for="cabinet-ta-textarea">{{ __('Your text') }}</label>
-            <div class="cabinet-ta-editor-wrap" data-ta-editor-wrap>
-                <textarea name="textarea"
-                          id="cabinet-ta-textarea"
-                          class="form-control cabinet-ta-textarea"
-                          rows="12"
-                          placeholder="{{ __('Paste at least 200 characters of text…') }}">@isset($request['textarea']){{ $request['textarea'] }}@endisset</textarea>
-            </div>
-            <div class="form-text mb-0">{{ __('Text analyzer visual editor hint') }}</div>
+            @include('text-analyse.partials.editor', ['editorHtml' => (string) ($request['textarea'] ?? '')])
         </div>
 
         <div id="cabinet-ta-panel-url" class="cabinet-ta-panel {{ $mode !== 'url' ? 'd-none' : '' }}">
