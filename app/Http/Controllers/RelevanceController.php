@@ -79,7 +79,11 @@ class RelevanceController extends Controller
         ]);
 
         try {
-            RelevanceAnalyseQueue::dispatch($request->all(), $request->input('exp'), Auth::id(), 'full')
+            $queueRequest = $request->all();
+            $queueRequest['_launch_source'] = 'cabinet';
+            $queueRequest['_launch_mode'] = 'single';
+            $queueRequest['_launch_id'] = (string) \Illuminate\Support\Str::uuid();
+            RelevanceAnalyseQueue::dispatch($queueRequest, $request->input('exp'), Auth::id(), 'full')
                 ->onQueue($request->input('queue', self::HIGH_QUEUE))
                 ->onConnection('database');
         } catch (\Throwable $e) {
@@ -113,7 +117,7 @@ class RelevanceController extends Controller
             'link' => 'required|website',
         ], $messages);
 
-        RelevanceAnalyseQueue::dispatch($request->all(), false, Auth::id(), 'competitors')
+        RelevanceAnalyseQueue::dispatch(\App\Support\RelevanceJobOrigin::cabinet($request->all(), 'single'), false, Auth::id(), 'competitors')
             ->onQueue(UsersJobs::getPriority(Auth::id()))
             ->onConnection('database');
 
@@ -144,7 +148,7 @@ class RelevanceController extends Controller
             'link' => 'required|website',
         ], $messages);
 
-        RelevanceAnalyseQueue::dispatch($request->all(), false, Auth::id(), 'main')
+        RelevanceAnalyseQueue::dispatch(\App\Support\RelevanceJobOrigin::cabinet($request->all(), 'single'), false, Auth::id(), 'main')
             ->onQueue(UsersJobs::getPriority(Auth::id()))
             ->onConnection('database');
 

@@ -59,6 +59,7 @@ class ProcessIntegrationBatchJob implements ShouldQueue
 
             try {
                 $analysis = $analyses->start($user, $apiKey, [
+                    '_integration_batch_id' => $batch->id,
                     'url' => $item->url,
                     'phrase' => $item->phrase,
                 ]);

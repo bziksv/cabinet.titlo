@@ -62,6 +62,40 @@ class AdminController extends Controller
         $queues = new RelevanceQueues();
         $jobs = $queues->summaries();
 
+        // Indexed, bounded lookups: never load request_payload for all historical analyses.
+        $analysesByJob = collect();
+        $analysesById = collect();
+        $analysesByHash = collect();
+        $batchItems = collect();
+        if (\App\Support\SchemaMemo::hasTable('integration_analyses') && $jobs->isNotEmpty()) {
+            $analyses = \App\IntegrationAnalysis::query()->where(function ($q) use ($jobs) {
+                $q->whereIn('queue_job_id', $jobs->pluck('jobId')->filter()->all());
+                $ids = $jobs->pluck('integrationAnalysisId')->filter()->all();
+                if ($ids) $q->orWhereIn('id', $ids);
+                $hashes = $jobs->pluck('hash')->filter()->all();
+                if ($hashes) $q->orWhereIn('progress_hash', $hashes);
+            })->get(['id', 'public_id', 'user_id', 'queue_job_id', 'progress_hash', 'phrase', 'url']);
+            $analysesByJob = $analyses->keyBy('queue_job_id');
+            $analysesById = $analyses->keyBy('id');
+            $analysesByHash = $analyses->keyBy('progress_hash');
+            if (\App\Support\SchemaMemo::hasTable('integration_batch_items')) {
+                $batchItems = \App\IntegrationBatchItem::query()->whereIn('analysis_public_id', $analyses->pluck('public_id')->all())
+                    ->get(['analysis_public_id', 'batch_id'])->keyBy('analysis_public_id');
+            }
+            foreach ($jobs as $job) {
+                $analysis = $analysesByJob[$job->jobId ?? 0] ?? $analysesById[$job->integrationAnalysisId ?? 0] ?? $analysesByHash[$job->hash ?? ''] ?? null;
+                if ($analysis) {
+                    $job->phrase = (string) $analysis->phrase;
+                    $job->link = (string) $analysis->url;
+                    $job->userId = (int) $analysis->user_id;
+                }
+                $origin = \App\Support\RelevanceJobOrigin::describe($job, $analysis, $analysis ? ($batchItems[$analysis->public_id] ?? null) : null);
+                $job->sourceLabel = $origin['source_label'];
+                $job->launchLabel = $origin['launch_label'];
+                $job->launchId = $origin['launch_id'];
+            }
+        }
+
         $userIds = $jobs->pluck('userId')->filter()->all();
         $historyIds = $jobs->pluck('historyId')->filter()->all();
         $projectIds = $jobs->pluck('mainId')->filter()->all();
@@ -118,6 +152,9 @@ class AdminController extends Controller
                 'project' => $project,
                 'phrase' => $phrase,
                 'link' => $link,
+                'source_label' => $job->sourceLabel ?? 'Не определено',
+                'launch_label' => $job->launchLabel ?? 'Не определено',
+                'launch_id' => $job->launchId ?? '',
                 'queue' => $queue,
                 'queue_label' => $this->relevanceQueueLabel($queue),
                 'job' => $jobClass,

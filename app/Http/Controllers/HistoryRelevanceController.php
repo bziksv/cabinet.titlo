@@ -598,7 +598,7 @@ class HistoryRelevanceController extends Controller
 
             RelevanceHistoryQueue::dispatch(
                 $ownerId,
-                $request->all(),
+                \App\Support\RelevanceJobOrigin::cabinet($request->all(), 'single'),
                 $request['id']
             )->onQueue(UsersJobs::getPriority($ownerId))->onConnection('database');
         }
@@ -640,7 +640,7 @@ class HistoryRelevanceController extends Controller
 
             RelevanceHistoryQueue::dispatch(
                 $ownerId,
-                $request->all(),
+                \App\Support\RelevanceJobOrigin::cabinet($request->all(), 'single'),
                 $request->id,
                 false,
                 false,
@@ -685,7 +685,7 @@ class HistoryRelevanceController extends Controller
 
             RelevanceHistoryQueue::dispatch(
                 $ownerId,
-                $request->all(),
+                \App\Support\RelevanceJobOrigin::cabinet($request->all(), 'single'),
                 $request['id'],
                 false,
                 false,
@@ -1230,9 +1230,10 @@ class HistoryRelevanceController extends Controller
                 ->latest('last_check')
                 ->first();
 
+            if (!$request->attributes->has('relevance_launch_id')) $request->attributes->set('relevance_launch_id', (string) \Illuminate\Support\Str::uuid());
             RelevanceHistoryQueue::dispatch(
                 $ownerId,
-                json_decode($record->request, true),
+                \App\Support\RelevanceJobOrigin::cabinet(json_decode($record->request, true) ?: [], 'batch', (string) $request->attributes->get('relevance_launch_id')),
                 $record->id
             )->onQueue($request->input('queue', RelevanceController::MEDIUM_QUEUE))
                 ->onConnection('database');
@@ -1303,9 +1304,10 @@ class HistoryRelevanceController extends Controller
                 $object->state = 0;
                 $object->save();
 
+                if (!$request->attributes->has('relevance_launch_id')) $request->attributes->set('relevance_launch_id', (string) \Illuminate\Support\Str::uuid());
                 RelevanceHistoryQueue::dispatch(
                     $ownerId,
-                    json_decode($object->request, true),
+                    \App\Support\RelevanceJobOrigin::cabinet(json_decode($object->request, true) ?: [], 'batch', (string) $request->attributes->get('relevance_launch_id')),
                     $id
                 )->onQueue(UsersJobs::getPriority($ownerId))->onConnection('database');
             }

@@ -78,6 +78,9 @@ class RelevanceAnalysisService
         Auth::setUser($user);
 
         $payload = [
+            '_launch_source' => 'api',
+            '_launch_mode' => isset($input['_integration_batch_id']) ? 'batch' : 'single',
+            '_launch_id' => (string) ($input['_integration_batch_id'] ?? ''),
             'type' => 'phrase',
             'link' => $url,
             'phrase' => $phrase,

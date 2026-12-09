@@ -21,11 +21,20 @@ class Queue
 
             if (count($item) == 2 && isset($link['host'])) {
                 $count++;
-                $historyId = Queue::prepareHistory($request->all(), trim($item[1]), $userId, trim($item[0]));
+                $queueRequest = $request->all();
+                $queueRequest['_launch_source'] = 'cabinet';
+                $queueRequest['_launch_mode'] = 'batch';
+                $launchId = $request->attributes->get('relevance_launch_id');
+                if (!$launchId) {
+                    $launchId = (string) \Illuminate\Support\Str::uuid();
+                    $request->attributes->set('relevance_launch_id', $launchId);
+                }
+                $queueRequest['_launch_id'] = $launchId;
+                $historyId = Queue::prepareHistory($queueRequest, trim($item[1]), $userId, trim($item[0]));
 
                 RelevanceHistoryQueue::dispatch(
                     $userId,
-                    $request->all(),
+                    $queueRequest,
                     $historyId,
                     trim($item[1]),
                     trim($item[0])

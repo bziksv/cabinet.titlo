@@ -40,7 +40,10 @@ class IntegrationAnalysisDispatcher
     private function enqueue(IntegrationAnalysis $row): void
     {
         $token = (string) Str::uuid();
-        $job = new RelevanceAnalyseQueue($row->request_payload, false, (int) $row->user_id, 'full');
+        $payload = $row->request_payload;
+        $payload['_launch_source'] = 'api';
+        $payload['_launch_mode'] = $payload['_launch_mode'] ?? 'single';
+        $job = new RelevanceAnalyseQueue($payload, false, (int) $row->user_id, 'full');
         $job->integrationAnalysisId = (int) $row->id;
         $job->integrationDispatchToken = $token;
         $job->onConnection('database')->onQueue(RelevanceController::NORMAL_QUEUE);

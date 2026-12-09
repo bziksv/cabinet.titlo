@@ -155,6 +155,9 @@
                                         <option value="2">{{ __('Group by project') }}</option>
                                         <option value="5">{{ __('Group by queue') }}</option>
                                         <option value="6">{{ __('Group by job') }}</option>
+                                        <option value="7">По источнику</option>
+                                        <option value="8">По типу запуска</option>
+                                        <option value="9">По ID запуска</option>
                                     </select>
                                     <select class="form-select form-select-sm user-job-view" aria-label="{{ __('Detail view') }}">
                                         <option value="1">{{ __('Detail view') }}</option>
@@ -174,6 +177,9 @@
                                             <th>{{ __('Landing page') }}</th>
                                             <th>{{ __('Queue') }}</th>
                                             <th>{{ __('Task') }}</th>
+                                            <th>Источник</th>
+                                            <th>Запуск</th>
+                                            <th>ID запуска</th>
                                         </tr>
                                         </thead>
                                         <tbody id="user_jobs_table_body">
@@ -209,6 +215,9 @@
                                                     <span class="cabinet-ra-job-type">{{ $job['job_label'] }}</span>
                                                     <span class="cabinet-ra-job-class text-muted">{{ $job['job'] }}</span>
                                                 </td>
+                                                <td>{{ $job['source_label'] ?? 'Не определено' }}</td>
+                                                <td>{{ $job['launch_label'] ?? 'Не определено' }}</td>
+                                                <td>@if(!empty($job['launch_id']))<code>{{ $job['launch_id'] }}</code>@else<span class="text-muted">—</span>@endif</td>
                                             </tr>
                                         @endforeach
                                         </tbody>
@@ -581,6 +590,8 @@
                         { targets: [3, 4], width: '18%' },
                         { targets: [2], width: '12%' },
                         { targets: [5, 6], width: '10%' },
+                        { targets: [7, 8], width: '10%' },
+                        { targets: [9], width: '16%' },
                     ],
                     dom: "<'row'<'col-12'f>>" +
                         "<'row'<'col-12'tr>>" +
