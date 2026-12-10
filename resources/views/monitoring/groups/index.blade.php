@@ -30,7 +30,7 @@
                             @if($summaryRegion)
                                 <strong>{{ \App\Classes\Monitoring\MonitoringLocationLabel::chromeLabel($summaryRegion) }}</strong>
                                 <span aria-hidden="true"> · </span>
-                                <span id="groups-snapshot-date" role="status">Загружаем данные съёма…</span>
+                                <span id="groups-snapshot-date" role="status">@if(!empty($summaryDate))Дата съёма {{ \Carbon\Carbon::parse($summaryDate)->format('d.m.Y') }}@elseДля этого региона пока нет съёмов позиций@endif</span>
                             @else
                                 В проекте пока нет регионов поиска
                             @endif
@@ -180,6 +180,8 @@
             window.cabinetMonGroupsConfig = {
                 projectId: {{ (int) $project->id }},
                 regionId: @json($summaryRegion ? (int) $summaryRegion->id : null),
+                summaryDate: @json($summaryDate ?? null),
+                summaryById: @json($summaryById ?? []),
                 tops: @json(\App\Classes\Monitoring\MonitoringGroupSummary::TOPS),
                 canCreate: @json($canCreate),
                 canEdit: @json($canEdit),

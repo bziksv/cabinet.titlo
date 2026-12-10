@@ -6,7 +6,7 @@
  * @see App\Http\Controllers\MonitoringV2Controller
  */
 return [
-    'version' => '3.5.166-dev',
+    'version' => '3.5.167-dev',
 
     /**
      * «Зависшие расписания» (/monitoring/admin): владелец не заходил N дней, но auto_update включён.

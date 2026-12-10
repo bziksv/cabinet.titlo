@@ -651,11 +651,24 @@
                         lastOptions.groups_option = asOpts(json.options.groups_option);
                         lastOptions.users_option = asOpts(json.options.users_option);
                     }
-                    var date = json && json.snapshot_date;
+                    var date = (json && json.snapshot_date) || cfg.summaryDate || null;
                     $('#groups-snapshot-date').text(date
-                        ? 'Дата съёма ' + date.split('-').reverse().join('.')
+                        ? 'Дата съёма ' + String(date).split('-').reverse().join('.')
                         : 'Для этого региона пока нет съёмов позиций');
-                    return json && Array.isArray(json.data) ? json.data : [];
+                    var rows = json && Array.isArray(json.data) ? json.data : [];
+                    var byId = cfg.summaryById || {};
+                    rows.forEach(function (row) {
+                        var extra = byId[row.id] || byId[String(row.id)];
+                        if (!extra) {
+                            return;
+                        }
+                        Object.keys(extra).forEach(function (key) {
+                            if (row[key] == null && extra[key] != null) {
+                                row[key] = extra[key];
+                            }
+                        });
+                    });
+                    return rows;
                 },
             },
             columns: columns,

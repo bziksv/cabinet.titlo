@@ -63,11 +63,14 @@ class MonitoringGroupsController extends Controller
     {
         $project = $this->user->monitoringProjects()->with('searchengines.location')->findOrFail($id);
         $regions = $project->searchengines->sortBy('id');
+        $summary = $this->summaryPayload($request, $project);
 
         return view('monitoring.groups.index', [
             'project' => $project,
             'summaryRegions' => $regions,
             'summaryRegion' => $this->summaryRegion($request, $regions),
+            'summaryDate' => $summary['date'],
+            'summaryById' => $summary['byId'],
             'canCreate' => $this->user->can('create_groups_monitoring'),
             'canEdit' => $this->user->can('edit_groups_monitoring'),
             'canDelete' => $this->user->can('delete_groups_monitoring'),
@@ -100,7 +103,35 @@ class MonitoringGroupsController extends Controller
             }
         }
 
-        return $this->getDataTable();
+        return $this->getDataTable($request);
+    }
+
+    /**
+     * @return array{date:?string,byId:array<int,array<string,mixed>>}
+     */
+    private function summaryPayload(Request $request, $project): array
+    {
+        $project->loadMissing('searchengines');
+        $region = $this->summaryRegion($request, $project->searchengines->sortBy('id'));
+        $summary = MonitoringGroupSummary::build(
+            $project->getConnection(),
+            (int) $project->id,
+            $region ? (int) $region->id : null
+        );
+        $byId = [];
+        foreach ($summary['rows'] as $row) {
+            $item = [
+                'average' => $row->average,
+                'top_10_percent' => $row->top_10_percent,
+            ];
+            foreach (MonitoringGroupSummary::TOPS as $top) {
+                $field = 'top_' . $top;
+                $item[$field] = $row->$field;
+            }
+            $byId[(int) $row->id] = $item;
+        }
+
+        return ['date' => $summary['date'], 'byId' => $byId];
     }
 
     public function getDataTable(?Request $request = null)
@@ -108,18 +139,15 @@ class MonitoringGroupsController extends Controller
         $collection = collect([]);
         $options = collect([]);
 
-        if ($request !== null) {
-            $this->project->loadMissing('searchengines');
-            $region = $this->summaryRegion($request, $this->project->searchengines->sortBy('id'));
-            $summary = MonitoringGroupSummary::build($this->project->getConnection(), (int) $this->project->id, $region ? (int) $region->id : null);
-            $metrics = $summary['rows']->keyBy('id');
+        if ($request !== null && $this->project) {
+            $summary = $this->summaryPayload($request, $this->project);
             foreach ($this->groups as $group) {
-                $row = $metrics->get($group->id);
-                $group->average = $row->average ?? null;
-                $group->top_10_percent = $row->top_10_percent ?? null;
-                foreach (MonitoringGroupSummary::TOPS as $top) {
-                    $field = 'top_' . $top;
-                    $group->$field = $row->$field ?? null;
+                $row = $summary['byId'][(int) $group->id] ?? null;
+                if (!is_array($row)) {
+                    continue;
+                }
+                foreach ($row as $key => $value) {
+                    $group->{$key} = $value;
                 }
             }
             $collection->put('snapshot_date', $summary['date']);
