@@ -122,12 +122,12 @@
                                     @endforeach
                                 </select>
                             </label>
-                            <label>
-                                <span>{{ __('Task') }}</span>
-                                <select name="title" class="form-select form-select-sm" required data-sc-task-title data-placeholder="Выберите из шаблона или введите своё — Enter не нужен">
+                            <div class="cabinet-sc-task-title-field">
+                                <label for="sc-my-task-title">{{ __('Task') }}</label>
+                                <select id="sc-my-task-title" name="title" class="form-select form-select-sm" required data-sc-task-title data-placeholder="Выберите из шаблона или введите своё — Enter не нужен">
                                     <option value=""></option>
                                 </select>
-                            </label>
+                            </div>
                             <label>
                                 <span>{{ __('Stage') }}</span>
                                 <select name="stage_key" class="form-select form-select-sm" data-sc-my-task-stage required></select>

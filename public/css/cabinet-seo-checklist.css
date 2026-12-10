@@ -8963,3 +8963,16 @@ html.cabinet-sc-lightbox-open {
 }
 
 .cabinet-sc-stage-add__form > .select2-container { flex: 1 1 16rem; min-width: 0; width: auto !important; }
+
+/* Select2: исходный select не должен получать клики или ширину flex-поля. */
+select[data-sc-task-title].select2-hidden-accessible,
+select[data-sc-board-task-title].select2-hidden-accessible {
+    min-width: 0 !important;
+    max-width: 1px !important;
+    width: 1px !important;
+    height: 1px !important;
+    flex: none !important;
+    pointer-events: none !important;
+}
+.cabinet-sc-task-title-field { min-width: 0; }
+.cabinet-sc-task-title-field > label { display: block; margin-bottom: .25rem; }
