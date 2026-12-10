@@ -278,14 +278,14 @@ class RelevanceAnalysisService
      * Важно: без leading-wildcard LIKE на remote MySQL (десятки секунд).
      * Сначала точные URL-варианты, потом суффикс path.
      *
-     * @return array<int, array{history_id:int,phrase:string,url:string,points:mixed,points_ideal:?int,coverage:mixed,density:mixed,position:mixed,engine:string,region:string,top:?int,text_words:?int,text_words_avg:?int,last_check:mixed,created_at:?string,delta_points:?float,delta_text_words:?int}>
+     * @return array<int, array{history_id:int,phrase:string,url:string,points:mixed,points_ideal:?int,coverage:mixed,density:mixed,position:mixed,engine:string,region:string,top:?int,text_words:?int,text_words_avg:?int,last_check:mixed,created_at:?string,delta_points:?float,delta_text_words:?int,coverage_tf:?int,width:?int,text_chars:?int,text_chars_avg:?int,text_chars_deficit:?int,coverage_ideal:?int,density_ideal:?int,coverage_tf_ideal:?int,width_ideal:?int}>
      */
     public function listHistoriesForLanding(User $user, ?string $url, ?string $phrase, int $limit = 10, ?string $siteHost = null): array
     {
         $rows = collect();
 
         $select = [
-            'id', 'phrase', 'main_link', 'points', 'coverage', 'density',
+            'id', 'phrase', 'main_link', 'points', 'coverage', 'coverage_tf', 'density', 'width',
             'position', 'last_check', 'created_at', 'user_id', 'region', 'request',
         ];
 
@@ -394,7 +394,7 @@ class RelevanceAnalysisService
         $historyIds = $chrono->pluck('id')->map(static function ($id) {
             return (int) $id;
         })->all();
-        $idealByHistoryId = $this->idealPointsByHistoryIds($historyIds);
+        $idealByHistoryId = $this->idealRowsByHistoryIds($historyIds);
         $textStatsByHistoryId = $this->landingTextStatsByHistoryIds($historyIds);
         foreach ($chrono as $history) {
             $points = $history->points;
@@ -407,8 +407,9 @@ class RelevanceAnalysisService
             }
             $hid = (int) $history->id;
             $params = $this->analysisParamsFromHistory($history);
-            $textWords = $textStatsByHistoryId[$hid]['text_words'] ?? null;
-            $textWordsAvg = $textStatsByHistoryId[$hid]['text_words_avg'] ?? null;
+            $text = $textStatsByHistoryId[$hid] ?? [];
+            $textWords = $text['text_words'] ?? null;
+            $textWordsAvg = $text['text_words_avg'] ?? null;
             $deltaText = null;
             if ($prevTextWords !== null && $textWords !== null) {
                 $deltaText = (int) $textWords - (int) $prevTextWords;
@@ -416,12 +417,13 @@ class RelevanceAnalysisService
             if ($textWords !== null) {
                 $prevTextWords = (int) $textWords;
             }
-            $items[] = [
+            $ideals = $idealByHistoryId[$hid] ?? $this->emptyIdealRow();
+            $items[] = array_merge([
                 'history_id' => $hid,
                 'phrase' => (string) $history->phrase,
                 'url' => (string) $history->main_link,
                 'points' => $history->points,
-                'points_ideal' => $idealByHistoryId[$hid] ?? null,
+                'points_ideal' => $ideals['points'],
                 'coverage' => $history->coverage,
                 'density' => $history->density,
                 'position' => $history->position,
@@ -434,7 +436,7 @@ class RelevanceAnalysisService
                 'created_at' => optional($history->created_at)->toIso8601String(),
                 'delta_points' => $delta,
                 'delta_text_words' => $deltaText,
-            ];
+            ], $this->storedComparisonMetrics($history, $text, $ideals));
         }
 
         return array_reverse($items);
@@ -492,12 +494,9 @@ class RelevanceAnalysisService
         }
 
         $out = [];
-        $rows = RelevanceHistoryResult::whereIn('project_id', $historyIds)
-            ->get(['project_id', 'average_values']);
-        foreach ($rows as $row) {
-            $ideal = $this->idealPointsFromAverageValues($row->average_values);
-            if ($ideal !== null) {
-                $out[(int) $row->project_id] = $ideal;
+        foreach ($this->idealRowsByHistoryIds($historyIds) as $historyId => $row) {
+            if ($row['points'] !== null) {
+                $out[$historyId] = $row['points'];
             }
         }
 
@@ -505,10 +504,66 @@ class RelevanceAnalysisService
     }
 
     /**
+     * Нормы баллов и четырёх метрик из average_values. Ключ есть и без нормы.
+     *
+     * @param  int[]  $historyIds
+     * @return array<int, array{points:?int,coverage_ideal:?int,density_ideal:?int,coverage_tf_ideal:?int,width_ideal:?int}>
+     */
+    public function idealRowsByHistoryIds(array $historyIds): array
+    {
+        $historyIds = array_values(array_unique(array_filter(array_map('intval', $historyIds))));
+        if ($historyIds === []) {
+            return [];
+        }
+
+        $out = [];
+        $rows = RelevanceHistoryResult::whereIn('project_id', $historyIds)
+            ->get(['project_id', 'average_values']);
+        foreach ($rows as $row) {
+            $out[(int) $row->project_id] = $this->idealsFromAverageValues($row->average_values);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Сводка одной проверки: те же поля, что у элемента списка.
+     *
+     * @return array<string, mixed>
+     */
+    public function historyDetail(RelevanceHistory $history): array
+    {
+        $history->loadMissing(['results:id,project_id,average_values']);
+        $avgRaw = $history->results ? ($history->results->average_values ?? null) : null;
+        $params = $this->analysisParamsFromHistory($history);
+        $hid = (int) $history->id;
+        $text = $this->landingTextStatsByHistoryIds([$hid])[$hid] ?? [];
+        $ideals = $this->idealsFromAverageValues($avgRaw);
+
+        return array_merge([
+            'history_id' => $history->id,
+            'phrase' => $history->phrase,
+            'url' => $history->main_link,
+            'region' => $params['region'] !== '' ? $params['region'] : $history->region,
+            'engine' => $params['engine'],
+            'top' => $params['top'],
+            'points' => $history->points,
+            'points_ideal' => $ideals['points'],
+            'coverage' => $history->coverage,
+            'density' => $history->density,
+            'position' => $history->position,
+            'text_words' => $text['text_words'] ?? null,
+            'text_words_avg' => $text['text_words_avg'] ?? null,
+            'last_check' => $history->last_check,
+            'created_at' => optional($history->created_at)->toIso8601String(),
+        ], $this->storedComparisonMetrics($history, $text, $ideals));
+    }
+
+    /**
      * Размер текста посадочной и средний по конкурентам из main_page / avg.
      *
      * @param  int[]  $historyIds
-     * @return array<int, array{text_words:?int,text_words_avg:?int}>
+     * @return array<int, array{text_words:?int,text_words_avg:?int,text_chars:?int,text_chars_avg:?int}>
      */
     public function landingTextStatsByHistoryIds(array $historyIds): array
     {
@@ -526,9 +581,13 @@ class RelevanceAnalysisService
             $avg = $this->decodeLandingMetaField($row->avg ?? null);
             $words = $this->numericMetaValue($main['countWords'] ?? null);
             $avgWords = $this->numericMetaValue($avg['countWords'] ?? null);
+            $chars = $this->numericMetaValue($main['countSymbols'] ?? null, 'countSymbols');
+            $avgChars = $this->numericMetaValue($avg['countSymbols'] ?? null, 'countSymbols');
             $out[$hid] = [
                 'text_words' => $words !== null && $words > 0 ? $words : null,
                 'text_words_avg' => $avgWords !== null && $avgWords > 0 ? $avgWords : null,
+                'text_chars' => $chars,
+                'text_chars_avg' => $avgChars,
             ];
         }
 
@@ -561,7 +620,7 @@ class RelevanceAnalysisService
     /**
      * @param  mixed  $value
      */
-    protected function numericMetaValue($value): ?int
+    protected function numericMetaValue($value, string $field = 'countWords'): ?int
     {
         if ($value === null || $value === '') {
             return null;
@@ -572,8 +631,8 @@ class RelevanceAnalysisService
                 $decoded = json_decode($trim, true);
                 if (is_numeric($decoded)) {
                     $value = $decoded;
-                } elseif (is_array($decoded) && isset($decoded['countWords']) && is_numeric($decoded['countWords'])) {
-                    $value = $decoded['countWords'];
+                } elseif (is_array($decoded) && isset($decoded[$field]) && is_numeric($decoded[$field])) {
+                    $value = $decoded[$field];
                 }
             }
         }
@@ -586,8 +645,44 @@ class RelevanceAnalysisService
 
     /**
      * @param  mixed  $averageValues
+     * @return array{points:?int,coverage_ideal:?int,density_ideal:?int,coverage_tf_ideal:?int,width_ideal:?int}
      */
-    public function idealPointsFromAverageValues($averageValues): ?int
+    protected function idealsFromAverageValues($averageValues): array
+    {
+        $decoded = $this->decodeAverageValuesArray($averageValues);
+        $points = null;
+        if (is_array($decoded) && isset($decoded['points']) && is_numeric($decoded['points'])) {
+            $points = (int) round((float) $decoded['points']);
+        }
+
+        return [
+            'points' => $points,
+            'coverage_ideal' => $this->storedIntegerMetric(is_array($decoded) ? ($decoded['coverage'] ?? null) : null),
+            'density_ideal' => $this->storedIntegerMetric(is_array($decoded) ? ($decoded['densityPercent'] ?? null) : null),
+            'coverage_tf_ideal' => $this->storedIntegerMetric(is_array($decoded) ? ($decoded['coverageTf'] ?? null) : null),
+            'width_ideal' => $this->storedIntegerMetric(is_array($decoded) ? ($decoded['width'] ?? null) : null),
+        ];
+    }
+
+    /**
+     * @return array{points:?int,coverage_ideal:?int,density_ideal:?int,coverage_tf_ideal:?int,width_ideal:?int}
+     */
+    protected function emptyIdealRow(): array
+    {
+        return [
+            'points' => null,
+            'coverage_ideal' => null,
+            'density_ideal' => null,
+            'coverage_tf_ideal' => null,
+            'width_ideal' => null,
+        ];
+    }
+
+    /**
+     * @param  mixed  $averageValues
+     * @return array<string, mixed>|null
+     */
+    protected function decodeAverageValuesArray($averageValues): ?array
     {
         if ($averageValues === null || $averageValues === '') {
             return null;
@@ -595,11 +690,77 @@ class RelevanceAnalysisService
         if (is_string($averageValues)) {
             $averageValues = json_decode($averageValues, true);
         }
-        if (!is_array($averageValues) || !isset($averageValues['points']) || !is_numeric($averageValues['points'])) {
+
+        return is_array($averageValues) ? $averageValues : null;
+    }
+
+    /**
+     * @param  object  $history
+     * @param  array<string, mixed>  $text
+     * @param  array{points:?int,coverage_ideal:?int,density_ideal:?int,coverage_tf_ideal:?int,width_ideal:?int}  $ideals
+     * @return array{coverage_tf:?int,width:?int,text_chars:?int,text_chars_avg:?int,text_chars_deficit:?int,coverage_ideal:?int,density_ideal:?int,coverage_tf_ideal:?int,width_ideal:?int}
+     */
+    protected function storedComparisonMetrics($history, array $text, array $ideals): array
+    {
+        $chars = $text['text_chars'] ?? null;
+        $charsAvg = $text['text_chars_avg'] ?? null;
+
+        return [
+            'coverage_tf' => $this->storedIntegerMetric($history->getAttribute('coverage_tf')),
+            'width' => $this->storedIntegerMetric($history->getAttribute('width')),
+            'text_chars' => $chars,
+            'text_chars_avg' => $charsAvg,
+            'text_chars_deficit' => $this->textCharsDeficit($chars, $charsAvg),
+            'coverage_ideal' => $ideals['coverage_ideal'],
+            'density_ideal' => $ideals['density_ideal'],
+            'coverage_tf_ideal' => $ideals['coverage_tf_ideal'],
+            'width_ideal' => $ideals['width_ideal'],
+        ];
+    }
+
+    /**
+     * @param  mixed  $value
+     */
+    protected function storedIntegerMetric($value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_string($value)) {
+            $trim = trim($value);
+            if ($trim !== '' && ($trim[0] === '{' || $trim[0] === '[' || $trim[0] === '"')) {
+                $decoded = json_decode($trim, true);
+                if (is_numeric($decoded)) {
+                    $value = $decoded;
+                }
+            }
+        }
+        if (!is_numeric($value)) {
             return null;
         }
 
-        return (int) round((float) $averageValues['points']);
+        return (int) round((float) $value);
+    }
+
+    /**
+     * @param  mixed  $current
+     * @param  mixed  $average
+     */
+    protected function textCharsDeficit($current, $average): ?int
+    {
+        if (!is_int($current) || !is_int($average)) {
+            return null;
+        }
+
+        return max(0, $average - $current);
+    }
+
+    /**
+     * @param  mixed  $averageValues
+     */
+    public function idealPointsFromAverageValues($averageValues): ?int
+    {
+        return $this->idealsFromAverageValues($averageValues)['points'];
     }
 
     /**

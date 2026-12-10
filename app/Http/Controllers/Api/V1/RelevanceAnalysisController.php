@@ -128,28 +128,7 @@ class RelevanceAnalysisController extends Controller
             return response()->json(['error' => 'not_found'], 404);
         }
 
-        $avgRaw = $history->results ? ($history->results->average_values ?? null) : null;
-        $params = $this->analyses->analysisParamsFromHistory($history);
-        $textStats = $this->analyses->landingTextStatsByHistoryIds([(int) $history->id]);
-        $text = $textStats[(int) $history->id] ?? [];
-
-        return response()->json([
-            'history_id' => $history->id,
-            'phrase' => $history->phrase,
-            'url' => $history->main_link,
-            'region' => $params['region'] !== '' ? $params['region'] : $history->region,
-            'engine' => $params['engine'],
-            'top' => $params['top'],
-            'points' => $history->points,
-            'points_ideal' => $this->analyses->idealPointsFromAverageValues($avgRaw),
-            'coverage' => $history->coverage,
-            'density' => $history->density,
-            'position' => $history->position,
-            'text_words' => $text['text_words'] ?? null,
-            'text_words_avg' => $text['text_words_avg'] ?? null,
-            'last_check' => $history->last_check,
-            'created_at' => optional($history->created_at)->toIso8601String(),
-        ]);
+        return response()->json($this->analyses->historyDetail($history));
     }
 
     public function missingPhrases(Request $request, int $historyId): JsonResponse
