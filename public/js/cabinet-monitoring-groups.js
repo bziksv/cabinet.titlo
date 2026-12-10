@@ -76,21 +76,37 @@
         return list[0].outerHTML;
     }
 
+    function formatNumber(value, precision) {
+        if (value == null) return '—';
+
+        var parts = Number(value).toFixed(precision || 0).split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+        return parts.join(',');
+    }
+
+    function formatMetric(precision) {
+        return function (value, type) {
+            return type === 'display' || type === 'filter' ? formatNumber(value, precision) : (value == null ? -1 : value);
+        };
+    }
+
+    function groupUrl(row) {
+        return '/monitoring/' + (row.monitoring_project_id || cfg.projectId) + '?group=' + row.id
+            + (cfg.regionId ? '&region=' + cfg.regionId : '') + '#keywords';
+    }
+
     function updateStats(api) {
         if (!api) {
             return;
         }
         var data = api.rows().data().toArray();
         var count = data.length;
-        if (count === 0 && parseInt($('#groups-stats-groups').text(), 10) > 0) {
-            return;
-        }
         var queries = data.reduce(function (sum, row) {
             return sum + (parseInt(row.queries, 10) || 0);
         }, 0);
 
-        $('#groups-stats-groups').text(count);
-        $('#groups-stats-queries').text(queries);
+        $('#groups-stats-groups').text(formatNumber(count));
+        $('#groups-stats-queries').text(formatNumber(queries));
     }
 
     function syncGroupChecks(api) {
@@ -136,6 +152,7 @@
             return;
         }
 
+        if ($control.prop('disabled')) return;
         var $icon = $control.find('i');
         var $tr = $control.closest('tr');
         if (!$tr.length || $tr.hasClass('child')) {
@@ -148,6 +165,7 @@
 
         if (row.child.isShown()) {
             row.child.hide();
+            $control.attr('aria-expanded', 'false');
             $tr.removeClass('shown');
             $icon.removeClass('bi-dash-circle').addClass('bi-plus-circle');
             return;
@@ -162,6 +180,7 @@
         }
 
         var url = '/monitoring/' + projectId + '/child-rows/get/' + groupId;
+        $control.prop('disabled', true).attr('aria-busy', 'true');
         var req = window.axios
             ? window.axios.get(url)
             : $.ajax({ url: url, method: 'GET', dataType: 'html' }).then(function (html) {
@@ -170,10 +189,12 @@
 
         Promise.resolve(req)
             .then(function (response) {
+                if (!$tr[0].isConnected) return;
                 var html = response && response.data != null ? response.data : response;
                 var $content = $('<div class="cabinet-mon-groups-child" />').append($(html));
                 applyTopColors($content);
                 row.child($content).show();
+                $control.attr('aria-expanded', 'true');
                 $tr.addClass('shown');
                 $icon.removeClass('bi-plus-circle').addClass('bi-dash-circle');
 
@@ -195,6 +216,8 @@
             })
             .catch(function () {
                 toastError(cfg.i18n.loadError);
+            }).finally(function () {
+                $control.prop('disabled', false).removeAttr('aria-busy');
             });
     }
 
@@ -448,6 +471,7 @@
         var canSelect = !!(cfg.canEdit || cfg.canDelete);
         var nameColIndex = canSelect ? 3 : 2;
         var columns = [];
+        var top10ColIndex = nameColIndex + 2;
 
         if (canSelect) {
             columns.push({
@@ -473,7 +497,7 @@
                 defaultContent:
                     '<button type="button" class="btn btn-sm btn-link text-secondary p-0 cabinet-mon-groups-expand" aria-label="' +
                     cfg.i18n.expand +
-                    '"><i class="bi bi-plus-circle" aria-hidden="true"></i></button>',
+                    '" aria-expanded="false"><i class="bi bi-plus-circle" aria-hidden="true"></i></button>',
             },
             {
                 title: cfg.i18n.colId,
@@ -486,20 +510,52 @@
                 data: 'name',
                 name: 'name',
                 className: 'cabinet-mon-groups-col-name',
-                render: function (data) {
-                    return (
-                        '<span class="cabinet-mon-groups-name">' +
-                        $('<div>').text(data || '').html() +
-                        '</span>'
-                    );
+                render: function (data, type, row) {
+                    if (type !== 'display') return data;
+                    return $('<a>', { class: 'cabinet-mon-groups-name', href: groupUrl(row), text: data || '' })[0].outerHTML;
                 },
             },
             {
                 title: cfg.i18n.colQueries,
                 data: 'queries',
                 name: 'queries',
-                className: 'cabinet-mon-groups-col-queries',
+                render: formatMetric(0),
+                className: 'cabinet-mon-groups-col-queries text-end',
             },
+            {
+                title: 'В ТОП-10<br>запросов / доля',
+                data: 'top_10_percent',
+                className: 'cabinet-mon-groups-metric cabinet-mon-group-summary__focus',
+                searchable: false,
+                render: function (percent, type, row) {
+                    if (type !== 'display') return percent == null ? -1 : percent;
+                    if (percent == null) return '—';
+                    var tone = percent >= 80 ? 'high' : (percent >= 50 ? 'mid' : 'low');
+                    return formatNumber(row.top_10) + ' <span class="cabinet-mon-group-summary__share cabinet-mon-group-summary__share--'
+                        + tone + '">' + formatNumber(percent, 1) + ' %</span>';
+                },
+            },
+            {
+                title: 'Средняя<br>позиция',
+                data: 'average',
+                className: 'cabinet-mon-groups-metric',
+                searchable: false,
+                render: formatMetric(1),
+            }
+        );
+
+        (cfg.tops || []).forEach(function (top) {
+            if (top === 10) return;
+            columns.push({
+                title: 'ТОП-' + top,
+                data: 'top_' + top,
+                className: 'cabinet-mon-groups-metric',
+                searchable: false,
+                render: formatMetric(0),
+            });
+        });
+
+        columns.push(
             {
                 title: cfg.i18n.colCreated,
                 data: 'created',
@@ -522,8 +578,7 @@
                 data: null,
                 className: 'cabinet-mon-groups-col-actions text-end',
                 render: function (data, type, row) {
-                    var openUrl =
-                        '/monitoring/' + (row.monitoring_project_id || cfg.projectId) + '?group=' + row.id;
+                    var openUrl = groupUrl(row);
                     var html =
                         '<div class="cabinet-mon-groups-row-actions" role="group">' +
                         '<a href="' +
@@ -550,16 +605,14 @@
             }
         );
 
-        var nonOrderable = canSelect ? [0, 1, 6, 7] : [0, 5, 6];
-
         table = $('#groups').DataTable({
-            dom: 'Brt',
+            dom: 'Bfrt',
             rowId: 'id',
             autoWidth: false,
             fixedHeader: false,
             paging: false,
             ordering: true,
-            order: [[nameColIndex, 'asc']],
+            order: [[top10ColIndex, 'desc'], [nameColIndex, 'asc']],
             language: {
                 search: '_INPUT_',
                 searchPlaceholder: cfg.i18n.search,
@@ -598,16 +651,13 @@
                         lastOptions.groups_option = asOpts(json.options.groups_option);
                         lastOptions.users_option = asOpts(json.options.users_option);
                     }
-                    var rows = json && Array.isArray(json.data) ? json.data : [];
-                    var queries = rows.reduce(function (sum, row) {
-                        return sum + (parseInt(row.queries, 10) || 0);
-                    }, 0);
-                    $('#groups-stats-groups').text(rows.length);
-                    $('#groups-stats-queries').text(queries);
-                    return rows;
+                    var date = json && json.snapshot_date;
+                    $('#groups-snapshot-date').text(date
+                        ? 'Дата съёма ' + date.split('-').reverse().join('.')
+                        : 'Для этого региона пока нет съёмов позиций');
+                    return json && Array.isArray(json.data) ? json.data : [];
                 },
             },
-            columnDefs: [{ orderable: false, targets: nonOrderable }],
             columns: columns,
             select: canSelect
                 ? {
@@ -618,10 +668,10 @@
             buttons: [],
             initComplete: function () {
                 var api = this.api();
-                relocateFilter(api);
                 if (window.cabinetMonitoringSearch) {
                     window.cabinetMonitoringSearch.wireGlobalDataTableSearch(api);
                 }
+                relocateFilter(api);
                 api.on('select.dt deselect.dt', function () {
                     syncGroupChecks(api);
                 });
@@ -630,7 +680,6 @@
             },
             drawCallback: function () {
                 var api = this.api();
-                relocateFilter(api);
                 syncGroupChecks(api);
                 updateStats(api);
             },
@@ -638,6 +687,9 @@
     }
 
     $(document).ready(function () {
+        if ($.fn.select2) {
+            $('[data-groups-summary-search]').select2({ theme: 'bootstrap4', width: '100%' });
+        }
         if (typeof toastr !== 'undefined') {
             toastr.options = { preventDuplicates: true, timeOut: 5000 };
         }
@@ -645,6 +697,20 @@
         formModalEl = document.getElementById('groupsFormModal');
         deleteModalEl = document.getElementById('groupsDeleteModal');
 
+        if (formModalEl && $.fn.select2) {
+            var $move = $('#groups-form-move');
+            $(formModalEl).on('shown.bs.modal', function () {
+                if ($move[0].options.length >= 10 && !$('#groups-form-move-wrap').hasClass('d-none')) {
+                    $move.select2({ theme: 'bootstrap4', width: '100%', dropdownParent: $(this) });
+                }
+            }).on('hidden.bs.modal', function () {
+                if ($move.data('select2')) $move.select2('destroy');
+            });
+        }
+
+        $('#groups').on('xhr.dt', function (_, settings, json) {
+            if (json === null) $('#groups-snapshot-date').text('Не удалось загрузить данные съёма');
+        });
         initTable();
 
         $('#groups-select-all').on('click', function (e) {

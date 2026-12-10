@@ -4,6 +4,11 @@
 ])
     @slot('css')
         <link rel="stylesheet" href="{{ asset('plugins/toastr/toastr.min.css') }}">
+        @if($canEdit || $summaryRegions->count() >= 10)
+            <link rel="stylesheet" href="{{ asset('plugins/select2/css/select2.min.css') }}">
+            <link rel="stylesheet" href="{{ asset('plugins/select2-bootstrap4-theme/select2-bootstrap4.min.css') }}">
+        @endif
+        <link rel="stylesheet" href="{{ asset('css/cabinet-monitoring-group-summary.css') }}?v={{ filemtime(public_path('css/cabinet-monitoring-group-summary.css')) }}">
         @include('layouts.partials.vendor-datatables-css', ['bundle' => 'rb-css-editor'])
         <link rel="stylesheet" href="{{ asset('css/cabinet-monitoring-show.css') }}?v={{ @filemtime(public_path('css/cabinet-monitoring-show.css')) ?: time() }}">
     @endslot
@@ -18,11 +23,18 @@
 
         <div class="cabinet-mon-project-page__body">
             <section class="cabinet-mon-groups-workspace card" aria-labelledby="groups-workspace-title">
-                <div class="cabinet-mon-groups-workspace__head">
+                <div class="cabinet-mon-groups-workspace__head cabinet-mon-group-summary__head">
                     <div class="cabinet-mon-groups-workspace__intro">
-                        <h2 class="cabinet-mon-groups-workspace__title h6 mb-0" id="groups-workspace-title">
-                            {{ __('Monitoring groups workspace title') }}
-                        </h2>
+                        <h2 class="cabinet-mon-groups-workspace__title h5 mb-0" id="groups-workspace-title">Сводка по группам</h2>
+                        <p class="small text-secondary mt-1 mb-0">
+                            @if($summaryRegion)
+                                <strong>{{ \App\Classes\Monitoring\MonitoringLocationLabel::chromeLabel($summaryRegion) }}</strong>
+                                <span aria-hidden="true"> · </span>
+                                <span id="groups-snapshot-date" role="status">Загружаем данные съёма…</span>
+                            @else
+                                В проекте пока нет регионов поиска
+                            @endif
+                        </p>
                         <p class="cabinet-mon-groups-workspace__stats text-secondary small mb-0">
                             {{ __('Monitoring groups stats groups') }}:
                             <span class="fw-semibold text-body" id="groups-stats-groups">0</span>
@@ -31,6 +43,21 @@
                             <span class="fw-semibold text-body" id="groups-stats-queries">0</span>
                         </p>
                     </div>
+                    @if($summaryRegions->count() > 1)
+                        <form class="cabinet-mon-group-summary__filter" method="get" action="{{ route('groups.index', $project->id) }}">
+                            <label for="groups-summary-region" class="form-label small mb-1">Поисковая система и регион</label>
+                            <div class="cabinet-mon-group-summary__controls">
+                                <div class="cabinet-mon-group-summary__select">
+                                    <select name="region" id="groups-summary-region" class="form-select form-select-sm" @if($summaryRegions->count() >= 10) data-groups-summary-search @endif>
+                                        @foreach($summaryRegions as $engine)
+                                            <option value="{{ $engine->id }}" @if($summaryRegion && (int) $engine->id === (int) $summaryRegion->id) selected @endif>{{ \App\Classes\Monitoring\MonitoringLocationLabel::chromeLabel($engine) }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <button class="btn btn-outline-primary btn-sm" type="submit">Показать</button>
+                            </div>
+                        </form>
+                    @endif
                 </div>
 
                 <div class="cabinet-mon-groups-workspace__actions">
@@ -62,10 +89,13 @@
                 </div>
 
                 <div class="cabinet-mon-groups-table-host" id="groups-table-host">
-                    <div class="table-responsive">
-                        <table class="table table-hover table-sm mb-0 w-100 cabinet-mon-groups-table" id="groups"></table>
+                    <div class="table-responsive cabinet-mon-group-summary__scroll" tabindex="0" role="region" aria-labelledby="groups-workspace-title">
+                        <table class="table table-hover table-sm mb-0 w-100 cabinet-mon-groups-table" id="groups" aria-describedby="groups-summary-method"></table>
                     </div>
                 </div>
+                <p class="cabinet-mon-group-summary__note small mb-0" id="groups-summary-method">
+                    Доля в ТОП-10 считается от всех запросов группы. Средняя позиция учитывает результаты съёма, включая 101 для запросов вне ТОП-100. Прочерк означает отсутствие данных.
+                </p>
             </section>
         </div>
     </div>
@@ -126,6 +156,9 @@
     </div>
 
     @slot('js')
+        @if($canEdit || $summaryRegions->count() >= 10)
+            <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
+        @endif
         <script src="{{ asset('plugins/toastr/toastr.min.js') }}"></script>
         <script src="{{ asset('plugins/datatables/jquery.dataTables.min.js') }}"></script>
         @include('layouts.partials.vendor-datatables-js', ['bundle' => 'rb-min-editor'])
@@ -146,13 +179,15 @@
         <script>
             window.cabinetMonGroupsConfig = {
                 projectId: {{ (int) $project->id }},
+                regionId: @json($summaryRegion ? (int) $summaryRegion->id : null),
+                tops: @json(\App\Classes\Monitoring\MonitoringGroupSummary::TOPS),
                 canCreate: @json($canCreate),
                 canEdit: @json($canEdit),
                 canDelete: @json($canDelete),
                 csrf: @json(csrf_token()),
                 chartsUrl: @json(url('/monitoring/charts')),
                 routes: {
-                    list: @json(route('groups.index', $project->id)),
+                    list: @json(route('groups.index', ['id' => $project->id, 'region' => $summaryRegion ? $summaryRegion->id : null])),
                     action: @json(route('groups.action', $project->id)),
                     childRows: @json(url('/monitoring/__PROJECT__/child-rows/get/__GROUP__')),
                 },

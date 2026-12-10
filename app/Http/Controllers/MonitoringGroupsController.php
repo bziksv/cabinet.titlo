@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Classes\Monitoring\MonitoringGroupSummary;
 use App\MonitoringGroup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,24 +33,41 @@ class MonitoringGroupsController extends Controller
     {
         apply_team_permissions($id);
 
+        if ($request->isMethodSafe() || !$request->ajax()) {
+            return $this->showGroups($request, $id);
+        }
+
         $this->fillFields($request, $id);
 
         if (!$this->project) {
             abort(404);
         }
 
-        if ($request->ajax()) {
-            // Editor (create/edit/remove) и DataTables бьют в один POST URL —
-            // второй route на action в web.php недостижим (первый match = index).
-            if ($request->filled('action')) {
-                return $this->action($request, $id);
-            }
-
-            return $this->getDataTable();
+        // Editor (create/edit/remove) и DataTables бьют в один POST URL —
+        // второй route на action в web.php недостижим (первый match = index).
+        if ($request->filled('action')) {
+            return $this->action($request, $id);
         }
 
+        return $this->getDataTable($request);
+    }
+
+    private function summaryRegion(Request $request, Collection $regions)
+    {
+        $regionId = $request->query('region');
+
+        return $regions->firstWhere('id', is_scalar($regionId) ? (int) $regionId : 0) ?? $regions->first();
+    }
+
+    private function showGroups(Request $request, $id)
+    {
+        $project = $this->user->monitoringProjects()->with('searchengines.location')->findOrFail($id);
+        $regions = $project->searchengines->sortBy('id');
+
         return view('monitoring.groups.index', [
-            'project' => $this->project->load(['searchengines.location']),
+            'project' => $project,
+            'summaryRegions' => $regions,
+            'summaryRegion' => $this->summaryRegion($request, $regions),
             'canCreate' => $this->user->can('create_groups_monitoring'),
             'canEdit' => $this->user->can('edit_groups_monitoring'),
             'canDelete' => $this->user->can('delete_groups_monitoring'),
@@ -85,10 +103,27 @@ class MonitoringGroupsController extends Controller
         return $this->getDataTable();
     }
 
-    public function getDataTable()
+    public function getDataTable(?Request $request = null)
     {
         $collection = collect([]);
         $options = collect([]);
+
+        if ($request !== null) {
+            $this->project->loadMissing('searchengines');
+            $region = $this->summaryRegion($request, $this->project->searchengines->sortBy('id'));
+            $summary = MonitoringGroupSummary::build($this->project->getConnection(), (int) $this->project->id, $region ? (int) $region->id : null);
+            $metrics = $summary['rows']->keyBy('id');
+            foreach ($this->groups as $group) {
+                $row = $metrics->get($group->id);
+                $group->average = $row->average ?? null;
+                $group->top_10_percent = $row->top_10_percent ?? null;
+                foreach (MonitoringGroupSummary::TOPS as $top) {
+                    $field = 'top_' . $top;
+                    $group->$field = $row->$field ?? null;
+                }
+            }
+            $collection->put('snapshot_date', $summary['date']);
+        }
 
         $options->put(self::OPTION_GROUPS, $this->getGroupsOptions($this->project->groups));
         $options->put(self::OPTION_USERS, $this->getUsersOptions());
