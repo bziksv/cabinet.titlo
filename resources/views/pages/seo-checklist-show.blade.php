@@ -24,6 +24,7 @@
             ? trim(($pm->name ?? '') . ' ' . ($pm->last_name ?? '')) ?: $pm->email
             : '—';
         $canManage = $canManage ?? true;
+        $canAdmin = $canAdmin ?? $canManage;
         $accessKind = $accessKind ?? 'account';
     @endphp
 
@@ -119,7 +120,7 @@
                         @elseif($accessKind === 'participant')
                             <span class="cabinet-sc-role cabinet-sc-role--shared">{{ __('Shared as participant') }}</span>
                         @endif
-                        @if($canManage)
+                        @if($canAdmin)
                             <details class="cabinet-sc-project-rename">
                                 <summary class="cabinet-sc-project-rename__btn">
                                     <i class="bi bi-pencil" aria-hidden="true"></i>
@@ -204,7 +205,7 @@
                     @endif
                     <a href="{{ route('pages.seo-checklist.repeats', ['id' => $project->id]) }}" class="cabinet-sc-plan-chip-btn">Повторяющиеся@if(($repeatCount ?? 0) > 0) {{ (int) $repeatCount }}@endif</a>
                     <a href="{{ route('pages.seo-checklist.pdf', ['id' => $project->id]) }}" class="cabinet-sc-plan-chip-btn">PDF</a>
-                    @if($canManage)
+                    @if($canAdmin)
                         @if($project->status === 'archived')
                             <form method="post" action="{{ route('pages.seo-checklist.restore', ['id' => $project->id]) }}">
                                 @csrf
@@ -346,77 +347,79 @@
                     @endslot
                 @endcomponent
 
-        @if($canManage)
+        @if($canAdmin || ($canManage && $project->status !== 'archived'))
             <div class="cabinet-sc-actions mb-3">
-                <details class="cabinet-sc-action cabinet-sc-action--team" id="sc-team-action">
-                    <summary class="cabinet-sc-action__summary">
-                        <span class="cabinet-sc-action__icon" aria-hidden="true"><i class="bi bi-people"></i></span>
-                        <span class="cabinet-sc-action__text">
-                            <strong>{{ __('SEO checklist team') }}</strong>
+                @if($canAdmin)
+                    <details class="cabinet-sc-action cabinet-sc-action--team" id="sc-team-action">
+                        <summary class="cabinet-sc-action__summary">
+                            <span class="cabinet-sc-action__icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+                            <span class="cabinet-sc-action__text">
+                                <strong>{{ __('SEO checklist team') }}</strong>
+                                @if($project->team)
+                                    <em>{{ $project->team->title }} · {{ $project->team->members->count() }} {{ __('members') }}</em>
+                                @else
+                                    <em>{{ __('Click to open team settings') }}</em>
+                                @endif
+                            </span>
+                            <span class="cabinet-sc-action__cta">
+                                <span class="cabinet-sc-action__cta-open">{{ __('Expand') }}</span>
+                                <span class="cabinet-sc-action__cta-close">{{ __('Collapse') }}</span>
+                                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                            </span>
+                        </summary>
+                        <div class="cabinet-sc-action__body">
+                            <form method="post" action="{{ route('pages.seo-checklist.assign-team', ['id' => $project->id]) }}" class="cabinet-sc-team__form"
+                                  data-ajax-form
+                                  data-ajax-refresh="[data-sc-show-team-info]|#sc-team-action">
+                                @csrf
+                                <input type="hidden" name="return_to" value="show">
+                                <div class="cabinet-sc-team__fields">
+                                    <label>
+                                        <span>{{ __('Team') }}</span>
+                                        <select name="team_id" class="form-select form-select-sm">
+                                            <option value="">{{ __('Optional') }} — {{ __('No team') }}</option>
+                                            @foreach(($teams ?? []) as $team)
+                                                <option value="{{ $team->id }}" @if((int) $project->team_id === (int) $team->id) selected @endif>
+                                                    {{ $team->title }} · {{ $team->members_count ?? $team->members->count() }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                </div>
+                                <p class="cabinet-sc-team__hint small text-secondary mb-2">
+                                    {{ __('SEO checklist assign team hint') }}
+                                    <a href="{{ route('profile.index') }}#team">{{ __('Manage teams') }}</a>
+                                </p>
+                                <button type="submit" class="btn btn-sm btn-primary">{{ __('Save') }}</button>
+                            </form>
                             @if($project->team)
-                                <em>{{ $project->team->title }} · {{ $project->team->members->count() }} {{ __('members') }}</em>
-                            @else
-                                <em>{{ __('Click to open team settings') }}</em>
-                            @endif
-                        </span>
-                        <span class="cabinet-sc-action__cta">
-                            <span class="cabinet-sc-action__cta-open">{{ __('Expand') }}</span>
-                            <span class="cabinet-sc-action__cta-close">{{ __('Collapse') }}</span>
-                            <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                        </span>
-                    </summary>
-                    <div class="cabinet-sc-action__body">
-                        <form method="post" action="{{ route('pages.seo-checklist.assign-team', ['id' => $project->id]) }}" class="cabinet-sc-team__form"
-                              data-ajax-form
-                              data-ajax-refresh="[data-sc-show-team-info]|#sc-team-action">
-                            @csrf
-                            <input type="hidden" name="return_to" value="show">
-                            <div class="cabinet-sc-team__fields">
-                                <label>
-                                    <span>{{ __('Team') }}</span>
-                                    <select name="team_id" class="form-select form-select-sm">
-                                        <option value="">{{ __('Optional') }} — {{ __('No team') }}</option>
-                                        @foreach(($teams ?? []) as $team)
-                                            <option value="{{ $team->id }}" @if((int) $project->team_id === (int) $team->id) selected @endif>
-                                                {{ $team->title }} · {{ $team->members_count ?? $team->members->count() }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </label>
-                            </div>
-                            <p class="cabinet-sc-team__hint small text-secondary mb-2">
-                                {{ __('SEO checklist assign team hint') }}
-                                <a href="{{ route('profile.index') }}#team">{{ __('Manage teams') }}</a>
-                            </p>
-                            <button type="submit" class="btn btn-sm btn-primary">{{ __('Save') }}</button>
-                        </form>
-                        @if($project->team)
-                            <div class="cabinet-sc-role-groups mt-2">
-                                @foreach(($teamRoleLabels ?? []) as $roleKey => $roleLabel)
-                                    @php $roleMembers = $project->team->members->where('role', $roleKey); @endphp
-                                    @if($roleMembers->isNotEmpty())
-                                        <div class="cabinet-sc-role-group">
-                                            <div class="cabinet-sc-role-group__title">
-                                                <span class="cabinet-sc-role cabinet-sc-role--{{ in_array($roleKey, ['owner', 'pm'], true) ? $roleKey : 'shared' }}">{{ $roleLabel }}</span>
+                                <div class="cabinet-sc-role-groups mt-2">
+                                    @foreach(($teamRoleLabels ?? []) as $roleKey => $roleLabel)
+                                        @php $roleMembers = $project->team->members->where('role', $roleKey); @endphp
+                                        @if($roleMembers->isNotEmpty())
+                                            <div class="cabinet-sc-role-group">
+                                                <div class="cabinet-sc-role-group__title">
+                                                    <span class="cabinet-sc-role cabinet-sc-role--{{ in_array($roleKey, ['owner', 'pm'], true) ? $roleKey : 'shared' }}">{{ $roleLabel }}</span>
+                                                </div>
+                                                <ul class="cabinet-sc-role-group__list">
+                                                    @foreach($roleMembers as $member)
+                                                        @php
+                                                            $u = $member->user;
+                                                            $name = $u ? (trim(($u->name ?? '') . ' ' . ($u->last_name ?? '')) ?: $u->email) : '—';
+                                                        @endphp
+                                                        <li><span>{{ $name }}</span></li>
+                                                    @endforeach
+                                                </ul>
                                             </div>
-                                            <ul class="cabinet-sc-role-group__list">
-                                                @foreach($roleMembers as $member)
-                                                    @php
-                                                        $u = $member->user;
-                                                        $name = $u ? (trim(($u->name ?? '') . ' ' . ($u->last_name ?? '')) ?: $u->email) : '—';
-                                                    @endphp
-                                                    <li><span>{{ $name }}</span></li>
-                                                @endforeach
-                                            </ul>
-                                        </div>
-                                    @endif
-                                @endforeach
-                            </div>
-                        @endif
-                    </div>
-                </details>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    </details>
+                @endif
 
-                @if($project->status !== 'archived')
+                @if($canManage && $project->status !== 'archived')
                     <details class="cabinet-sc-action cabinet-sc-action--add">
                         <summary class="cabinet-sc-action__summary">
                             <span class="cabinet-sc-action__icon" aria-hidden="true"><i class="bi bi-plus-lg"></i></span>

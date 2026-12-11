@@ -1169,25 +1169,38 @@ class SeoChecklistService
     }
 
     /**
-     * Управление проектом (команда, архив, добавление/удаление задач) — только владелец аккаунта.
+     * Админ-действия по чеклисту (архив, удаление, переименование, назначение команды)
+     * — только создатель проекта (владелец аккаунта).
      */
-    public function canManageProject(SeoChecklistProject $project, int $userId): bool
+    public function canAdministerProject(SeoChecklistProject $project, int $userId): bool
     {
         return (int) $project->user_id === $userId;
     }
 
     /**
-     * Работа со статусами/заметками — владелец аккаунта, Owner/PM или член назначенной команды.
+     * Управление задачами (добавить/удалить корневые) — создатель, ответственный или PM.
      */
-    public function canWorkProject(SeoChecklistProject $project, int $userId): bool
+    public function canManageProject(SeoChecklistProject $project, int $userId): bool
     {
-        if ((int) $project->user_id === $userId) {
+        if ($this->canAdministerProject($project, $userId)) {
             return true;
         }
         if ((int) $project->owner_user_id === $userId) {
             return true;
         }
         if ((int) $project->pm_user_id === $userId) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Работа со статусами/заметками — создатель, ответственный, PM или член назначенной команды.
+     */
+    public function canWorkProject(SeoChecklistProject $project, int $userId): bool
+    {
+        if ($this->canManageProject($project, $userId)) {
             return true;
         }
         if ($project->team_id && SeoChecklistTeam::tableReady()) {

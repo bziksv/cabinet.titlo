@@ -790,7 +790,7 @@ class SeoChecklistController extends Controller
 
     public function assignProjectTeam(Request $request, int $id): \Symfony\Component\HttpFoundation\Response
     {
-        $project = $this->findManageableProject($id);
+        $project = $this->findAdministerableProject($id);
         if (!$project) {
             return $this->teamRedirect($request, 'error', __('Project not found'));
         }
@@ -1537,6 +1537,7 @@ class SeoChecklistController extends Controller
 
         $myRoles = $this->service->myTaskRoles($project, $authId);
         $canManage = $this->service->canManageProject($project, $authId);
+        $canAdmin = $this->service->canAdministerProject($project, $authId);
         $accessKind = $this->service->accessKind($project, $authId);
 
         $teamCandidates = $this->service->teamCandidates((int) $project->user_id);
@@ -1546,7 +1547,7 @@ class SeoChecklistController extends Controller
             }
         }
 
-        $teams = $canManage ? $this->service->teamsForUser($authId) : collect();
+        $teams = $canAdmin ? $this->service->teamsForUser($authId) : collect();
         $plan = $this->service->workPlanForUser($authId);
         $chronicle = $this->service->chronicleForUser($authId, null, null, true, 1);
         $projectsCount = $this->service->accessibleProjectsQuery($authId)
@@ -1563,6 +1564,7 @@ class SeoChecklistController extends Controller
             'myRoles' => $myRoles,
             'teamCandidates' => $teamCandidates,
             'canManage' => $canManage,
+            'canAdmin' => $canAdmin,
             'canApproveReview' => $this->service->canApproveReview($project, $authId),
             'accessKind' => $accessKind,
             'teams' => $teams,
@@ -1582,7 +1584,7 @@ class SeoChecklistController extends Controller
 
     public function updateTeam(Request $request, int $id): RedirectResponse
     {
-        $project = $this->findManageableProject($id);
+        $project = $this->findAdministerableProject($id);
         if (!$project) {
             return redirect()->route('pages.seo-checklist')->with('error', __('Project not found'));
         }
@@ -2276,7 +2278,7 @@ class SeoChecklistController extends Controller
 
     public function updateTitle(Request $request, int $id): \Symfony\Component\HttpFoundation\Response
     {
-        $project = $this->findManageableProject($id);
+        $project = $this->findAdministerableProject($id);
         if (!$project) {
             return $this->flashResult($request, route('pages.seo-checklist'), false, __('Project not found'));
         }
@@ -2293,7 +2295,7 @@ class SeoChecklistController extends Controller
 
     public function archive(Request $request, int $id): \Symfony\Component\HttpFoundation\Response
     {
-        $project = $this->findManageableProject($id);
+        $project = $this->findAdministerableProject($id);
         if (!$project) {
             return $this->flashResult($request, route('pages.seo-checklist'), false, __('Project not found'));
         }
@@ -2306,7 +2308,7 @@ class SeoChecklistController extends Controller
 
     public function restore(Request $request, int $id): \Symfony\Component\HttpFoundation\Response
     {
-        $project = $this->findManageableProject($id);
+        $project = $this->findAdministerableProject($id);
         if (!$project) {
             return $this->flashResult($request, route('pages.seo-checklist'), false, __('Project not found'));
         }
@@ -2323,7 +2325,7 @@ class SeoChecklistController extends Controller
 
     public function destroy(int $id): RedirectResponse
     {
-        $project = $this->findManageableProject($id);
+        $project = $this->findAdministerableProject($id);
         if (!$project) {
             return redirect()->route('pages.seo-checklist')->with('error', __('Project not found'));
         }
@@ -2815,6 +2817,16 @@ class SeoChecklistController extends Controller
     {
         $project = $this->findAccessibleProject($id);
         if (!$project || !$this->service->canManageProject($project, (int) Auth::id())) {
+            return null;
+        }
+
+        return $project;
+    }
+
+    private function findAdministerableProject(int $id): ?SeoChecklistProject
+    {
+        $project = $this->findAccessibleProject($id);
+        if (!$project || !$this->service->canAdministerProject($project, (int) Auth::id())) {
             return null;
         }
 
