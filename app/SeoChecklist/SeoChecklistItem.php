@@ -20,12 +20,18 @@ class SeoChecklistItem extends Model
      */
     public const ASSIGNEE_DUE_STATUSES = ['todo', 'doing', 'rework'];
 
+    /** Пока карточка этой задачи в одном из статусов, следующий цикл не открывается. */
+    public const REPEAT_HOLD_DEFAULT = ['clarify', 'review'];
+
+    public const REPEAT_HOLD_OPTIONS = ['todo', 'doing', 'rework', 'clarify', 'review', 'done', 'skip'];
+
     protected $table = 'seo_checklist_items';
 
     protected $fillable = [
         'project_id', 'parent_id', 'code', 'stage_key', 'stage_sort', 'sort',
         'title', 'help', 'client_help', 'role', 'is_important', 'include_in_report', 'allows_subtasks', 'repeat_rule', 'due_days_from_start', 'due_at', 'links_json',
         'status', 'assignee_user_id', 'done_at', 'done_by', 'created_by', 'time_spent_seconds',
+        'repeat_hold_statuses',
     ];
 
     protected $casts = [
@@ -33,10 +39,36 @@ class SeoChecklistItem extends Model
         'include_in_report' => 'boolean',
         'allows_subtasks' => 'boolean',
         'links_json' => 'array',
+        'repeat_hold_statuses' => 'array',
         'done_at' => 'datetime',
         'due_at' => 'datetime',
         'time_spent_seconds' => 'integer',
     ];
+
+    /**
+     * @return list<string>
+     */
+    public function repeatHoldStatuses(): array
+    {
+        if (!$this->repeat_rule) {
+            return [];
+        }
+
+        $raw = $this->repeat_hold_statuses;
+        if (!is_array($raw)) {
+            return self::REPEAT_HOLD_DEFAULT;
+        }
+
+        $out = [];
+        foreach ($raw as $status) {
+            $status = (string) $status === 'blocked' ? 'clarify' : (string) $status;
+            if (in_array($status, self::REPEAT_HOLD_OPTIONS, true) && !in_array($status, $out, true)) {
+                $out[] = $status;
+            }
+        }
+
+        return $out;
+    }
 
     public function isOpenStatus(): bool
     {

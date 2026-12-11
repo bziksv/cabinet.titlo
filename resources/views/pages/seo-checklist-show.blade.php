@@ -202,6 +202,7 @@
                             {{ __('Continue work') }}
                         </button>
                     @endif
+                    <a href="{{ route('pages.seo-checklist.repeats', ['id' => $project->id]) }}" class="cabinet-sc-plan-chip-btn">Повторяющиеся@if(($repeatCount ?? 0) > 0) {{ (int) $repeatCount }}@endif</a>
                     <a href="{{ route('pages.seo-checklist.pdf', ['id' => $project->id]) }}" class="cabinet-sc-plan-chip-btn">PDF</a>
                     @if($canManage)
                         @if($project->status === 'archived')
@@ -742,6 +743,15 @@
                                                 @endif
                                                 @if($repeatLabel)
                                                     <span class="cabinet-sc-plan__info-repeat">↻ {{ $repeatLabel }}</span>
+                                                    @php
+                                                        $holdLabels = [];
+                                                        foreach ($item->repeatHoldStatuses() as $holdStatus) {
+                                                            $holdLabels[] = $statusLabels[$holdStatus] ?? $holdStatus;
+                                                        }
+                                                    @endphp
+                                                    @if($holdLabels !== [])
+                                                        <span class="cabinet-sc-plan__info-repeat">Цикл не повторяется, если карточка в статусе: {{ implode(', ', $holdLabels) }}</span>
+                                                    @endif
                                                 @endif
                                                 <p class="cabinet-sc-task__audit cabinet-sc-plan__info-audit" data-sc-audit @if(!$createdLabel && !$doneLabel && empty($statusLabel)) hidden @endif>
                                                     @if($createdLabel)

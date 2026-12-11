@@ -4809,6 +4809,9 @@ class SeoChecklistService
                     if (!$this->repeatCycleIsDue($item->repeat_rule, $item->done_at, $now, $monthStart)) {
                         continue;
                     }
+                    if ($this->repeatLineHeld($item)) {
+                        continue;
+                    }
 
                     $item->status = 'todo';
                     $item->done_at = null;
@@ -4840,6 +4843,9 @@ class SeoChecklistService
                         if (!$this->repeatCycleIsDue($item->repeat_rule, $anchor, $now, $monthStart)) {
                             continue;
                         }
+                        if ($this->repeatLineHeld($item)) {
+                            continue;
+                        }
 
                         $spawned = $this->spawnRecurringAfterStuckReview($item);
                         if (!$spawned) {
@@ -4864,8 +4870,61 @@ class SeoChecklistService
     }
 
     /**
-     * @param  \Carbon\Carbon|\DateTimeInterface|string|null  $anchor
+     * Статусы, пока в них есть карточка этой задачи, следующий цикл не открывается.
+     * null в базе — «На уточнении» и «На проверку». Пустой список — не блокировать.
+     *
+     * @return list<string>
      */
+    public function repeatHoldStatuses(SeoChecklistItem $item): array
+    {
+        return $item->repeatHoldStatuses();
+    }
+
+    private function repeatLineHeld(SeoChecklistItem $item): bool
+    {
+        $holds = $this->repeatHoldStatuses($item);
+        if ($holds === []) {
+            return false;
+        }
+
+        foreach ($this->repeatLineStatuses($item) as $status) {
+            if (in_array($status, $holds, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function repeatLineStatuses(SeoChecklistItem $item): array
+    {
+        $code = trim((string) ($item->code ?? ''));
+        $canonical = $code;
+        if (preg_match('/^(.*)__rev_\d+$/', $code, $m)) {
+            $canonical = $m[1];
+        }
+
+        $query = SeoChecklistItem::query()
+            ->where('project_id', (int) $item->project_id)
+            ->whereNull('parent_id');
+        if ($canonical !== '') {
+            $query->where(function ($inner) use ($canonical) {
+                $inner->where('code', $canonical)
+                    ->orWhere('code', 'like', $canonical . '__rev_%');
+            });
+        } else {
+            $query->where('stage_key', (string) $item->stage_key)
+                ->where('title', (string) $item->title);
+        }
+
+        return $query->pluck('status')->map(function ($status) {
+            return (string) $status === 'blocked' ? 'clarify' : (string) $status;
+        })->all();
+    }
+
     private function repeatCycleIsDue(?string $rule, $anchor, $now, $monthStart): bool
     {
         if ($rule === null || $rule === '' || !$anchor) {
@@ -4998,6 +5057,9 @@ class SeoChecklistService
         $originalCode = (string) $stuck->code;
 
         return DB::transaction(function () use ($stuck, $project, $rule, $dueAt, $sort, $originalCode) {
+            $holdStatuses = Schema::hasColumn('seo_checklist_items', 'repeat_hold_statuses')
+                ? $stuck->repeat_hold_statuses
+                : null;
             // Освобождаем UNIQUE(project_id, code): старая review остаётся в очереди,
             // канонический code переходит новому циклу.
             $stuck->code = $this->archiveRepeatItemCode($stuck);
@@ -5028,6 +5090,9 @@ class SeoChecklistService
             ];
             if (Schema::hasColumn('seo_checklist_items', 'client_help')) {
                 $payload['client_help'] = $stuck->client_help;
+            }
+            if (Schema::hasColumn('seo_checklist_items', 'repeat_hold_statuses')) {
+                $payload['repeat_hold_statuses'] = $holdStatuses;
             }
             $spawned = SeoChecklistItem::query()->create($payload);
 

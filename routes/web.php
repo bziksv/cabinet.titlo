@@ -444,6 +444,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('checklist/templates/{templateId}/tasks/{taskId}/subtasks', 'SeoChecklistController@storeTemplateSubtask')->name('pages.seo-checklist.templates.task.subtasks')->middleware('permission:SEO Checklist')->where(['templateId' => '[0-9]+', 'taskId' => '[0-9]+']);
     Route::post('checklist/templates/{templateId}/tasks/{taskId}/delete', 'SeoChecklistController@destroyTemplateTask')->name('pages.seo-checklist.templates.task.delete')->middleware('permission:SEO Checklist')->where(['templateId' => '[0-9]+', 'taskId' => '[0-9]+']);
     Route::get('checklist/{id}', 'SeoChecklistController@show')->name('pages.seo-checklist.show')->middleware('permission:SEO Checklist')->where('id', '[0-9]+');
+    Route::get('checklist/{id}/repeats', 'SeoChecklistController@repeats')->name('pages.seo-checklist.repeats')->middleware('permission:SEO Checklist')->where('id', '[0-9]+');
+    Route::post('checklist/{id}/repeats/{itemId}', 'SeoChecklistController@updateRepeat')->name('pages.seo-checklist.repeats.update')->middleware('permission:SEO Checklist')->where(['id' => '[0-9]+', 'itemId' => '[0-9]+']);
     Route::get('checklist/{id}/pdf', 'SeoChecklistController@pdf')->name('pages.seo-checklist.pdf')->middleware('permission:SEO Checklist')->where('id', '[0-9]+');
     Route::post('checklist/{id}/team', 'SeoChecklistController@updateTeam')->name('pages.seo-checklist.team.update')->middleware('permission:SEO Checklist')->where('id', '[0-9]+');
     Route::post('checklist/{id}/title', 'SeoChecklistController@updateTitle')->name('pages.seo-checklist.title')->middleware('permission:SEO Checklist')->where('id', '[0-9]+');

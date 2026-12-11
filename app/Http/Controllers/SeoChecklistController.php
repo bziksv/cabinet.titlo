@@ -1499,6 +1499,7 @@ class SeoChecklistController extends Controller
             'any' => ['done' => 0, 'total' => 0],
         ];
         $projectReviewCount = 0;
+        $repeatCount = 0;
         foreach ($items as $item) {
             $key = $item->stage_key === 'connect' ? 'access' : $item->stage_key;
             if (!isset($grouped[$key])) {
@@ -1519,6 +1520,9 @@ class SeoChecklistController extends Controller
             }
             if ($item->status === 'review') {
                 $projectReviewCount++;
+            }
+            if ($item->repeat_rule) {
+                $repeatCount++;
             }
 
             $role = in_array($item->role, ['owner', 'pm', 'shared', 'any'], true) ? $item->role : 'any';
@@ -1570,6 +1574,7 @@ class SeoChecklistController extends Controller
             'myTasksCount' => (int) ($plan['count'] ?? 0),
             'reviewCount' => $this->service->reviewQueueCountForUser($authId),
             'projectReviewCount' => $projectReviewCount,
+            'repeatCount' => $repeatCount,
             'showReviewTab' => $this->service->canSeeReviewQueue($authId),
             'unreadNotesCount' => (int) ($chronicle['unread_count'] ?? 0),
         ]);
@@ -2610,6 +2615,140 @@ class SeoChecklistController extends Controller
         return $pdf->download($file);
     }
 
+    public function repeats(int $id)
+    {
+        $project = $this->findAccessibleProject($id);
+        if (!$project) {
+            return redirect()->route('pages.seo-checklist')->with('error', __('Project not found'));
+        }
+
+        $authId = (int) Auth::id();
+        $project->loadMissing('template');
+        $stagesMeta = $this->service->resolveTemplateStages($project->template);
+        uasort($stagesMeta, static function ($a, $b) {
+            return ((int) ($a['sort'] ?? 0)) <=> ((int) ($b['sort'] ?? 0));
+        });
+        $items = $project->items()
+            ->whereNull('parent_id')
+            ->whereNotNull('repeat_rule')
+            ->where('repeat_rule', '!=', '')
+            ->orderBy('stage_sort')
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->get();
+
+        $statusLabels = [];
+        foreach (array_merge(SeoChecklistItem::REPEAT_HOLD_OPTIONS, ['blocked']) as $status) {
+            $statusLabels[$status] = $this->service->statusLabel($status);
+        }
+
+        return view('pages.seo-checklist-repeats', [
+            'project' => $project,
+            'items' => $items,
+            'stagesMeta' => $stagesMeta,
+            'canEdit' => $this->service->canWorkProject($project, $authId),
+            'holdOptions' => SeoChecklistItem::REPEAT_HOLD_OPTIONS,
+            'statusLabels' => $statusLabels,
+        ]);
+    }
+
+    public function updateRepeat(Request $request, int $id, int $itemId): RedirectResponse
+    {
+        $project = $this->findAccessibleProject($id);
+        if (!$project) {
+            return redirect()->route('pages.seo-checklist')->with('error', __('Project not found'));
+        }
+        if (!$this->service->canWorkProject($project, (int) Auth::id())) {
+            abort(403);
+        }
+
+        $item = SeoChecklistItem::query()
+            ->where('project_id', $project->id)
+            ->whereNull('parent_id')
+            ->where('id', $itemId)
+            ->first();
+        if (!$item || !$item->repeat_rule) {
+            return redirect()
+                ->route('pages.seo-checklist.repeats', ['id' => $project->id])
+                ->with('error', 'Повторяющаяся задача не найдена');
+        }
+
+        if ($request->input('clear') === '1') {
+            $item->repeat_rule = null;
+            $item->save();
+
+            return redirect()
+                ->route('pages.seo-checklist.repeats', ['id' => $project->id])
+                ->with('success', 'Повтор снят. Карточка осталась на доске.');
+        }
+
+        $rule = SeoChecklistDefaultTemplate::normalizeRepeatRule($request->input('repeat_rule'));
+        if ($rule === null) {
+            return redirect()
+                ->route('pages.seo-checklist.repeats', ['id' => $project->id])
+                ->with('error', 'Выберите период повтора');
+        }
+
+        $title = trim((string) $request->input('title'));
+        if ($title === '') {
+            return redirect()
+                ->route('pages.seo-checklist.repeats', ['id' => $project->id])
+                ->with('error', 'Укажите название');
+        }
+        if (mb_strlen($title) > 255) {
+            return redirect()
+                ->route('pages.seo-checklist.repeats', ['id' => $project->id])
+                ->with('error', 'Название длиннее 255 символов');
+        }
+
+        $project->loadMissing('template');
+        $stagesMeta = $this->service->resolveTemplateStages($project->template);
+        $stageKey = (string) $request->input('stage_key');
+        $currentKey = (string) $item->stage_key;
+        if ($stageKey === '' || (!isset($stagesMeta[$stageKey]) && $stageKey !== $currentKey)) {
+            return redirect()
+                ->route('pages.seo-checklist.repeats', ['id' => $project->id])
+                ->with('error', 'Выберите этап');
+        }
+
+        $holds = $request->input('hold_statuses', []);
+        if (!is_array($holds)) {
+            $holds = [];
+        }
+        $holds = array_values(array_intersect(array_map('strval', $holds), SeoChecklistItem::REPEAT_HOLD_OPTIONS));
+
+        $stageChanged = $stageKey !== $currentKey;
+        $item->title = $title;
+        $item->stage_key = $stageKey;
+        if (isset($stagesMeta[$stageKey]['sort'])) {
+            $item->stage_sort = (int) $stagesMeta[$stageKey]['sort'];
+        }
+        if ($stageChanged) {
+            $maxSort = $project->items()
+                ->whereNull('parent_id')
+                ->where('stage_key', $stageKey)
+                ->where('id', '!=', $item->id)
+                ->max('sort');
+            $item->sort = ((int) $maxSort) + 10;
+        }
+        $item->repeat_rule = $rule;
+        $item->repeat_hold_statuses = $holds;
+        $item->save();
+
+        if ($stageChanged) {
+            SeoChecklistItem::query()
+                ->where('parent_id', $item->id)
+                ->update([
+                    'stage_key' => $stageKey,
+                    'stage_sort' => $item->stage_sort,
+                ]);
+        }
+
+        return redirect()
+            ->route('pages.seo-checklist.repeats', ['id' => $project->id])
+            ->with('success', 'Повтор сохранён');
+    }
+
     private function findAccessibleProject(int $id): ?SeoChecklistProject
     {
         return $this->service->findAccessibleProject((int) Auth::id(), $id);
@@ -2737,6 +2876,7 @@ class SeoChecklistController extends Controller
             'clarify' => __('Status clarify'),
             'review' => __('Status review'),
             'done' => __('Status done'),
+            'skip' => __('Status skip'),
         ];
     }
 
