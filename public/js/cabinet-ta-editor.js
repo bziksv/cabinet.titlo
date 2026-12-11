@@ -6,7 +6,7 @@
         var textarea = document.getElementById('cabinet-ta-textarea');
         if (!root || !textarea) return null;
         var html = textarea.value, view = 'split', owner = 'code', syncing = false;
-        var ck = null, mirrors = {}, plain = root.querySelector('[data-ta-plain]');
+        var ck = null, ckHeight = 320, lastSplitCodeH = 0, mirrors = {}, plain = root.querySelector('[data-ta-plain]');
         function plainHtml(text) {
             return text.split(/\r?\n/).map(function (line) {
                 return '<p>' + line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') + '</p>';
@@ -26,10 +26,41 @@
             textarea.value = html;
             if (onChange) onChange();
         }
+        function syncSplitHeight() {
+            if (!mirrors.split || view !== 'split') return;
+            var split = root.querySelector('[data-ta-split]');
+            if (!split) return;
+            if (split.classList.contains('cabinet-esenin-split--stacked')) {
+                if (lastSplitCodeH !== 320) {
+                    lastSplitCodeH = 320;
+                    mirrors.split.setSize(null, 320);
+                }
+                return;
+            }
+            var vPane = split.querySelector('.cabinet-esenin-split-col--visual .cabinet-esenin-pane');
+            var cPane = split.querySelector('.cabinet-esenin-split-col--code .cabinet-esenin-pane');
+            if (!vPane || !cPane) return;
+            var vHead = vPane.querySelector('.cabinet-esenin-pane-head');
+            var vContent = vPane.querySelector('.cke') || textarea;
+            var cHead = cPane.querySelector('.cabinet-esenin-pane-head');
+            var cBody = cPane.querySelector('.cabinet-esenin-pane-body');
+            if (!vContent || !cHead || !cBody) return;
+            var vContentH = vContent.getBoundingClientRect().height;
+            if (vContentH < 1) return;
+            var vTotalH = (vHead ? vHead.getBoundingClientRect().height : 0) + vContentH;
+            var cStyle = window.getComputedStyle(cBody);
+            var padY = (parseFloat(cStyle.paddingTop) || 0) + (parseFloat(cStyle.paddingBottom) || 0);
+            var target = Math.max(240, Math.floor(vTotalH - cHead.getBoundingClientRect().height - padY));
+            if (Math.abs(target - lastSplitCodeH) >= 1) {
+                lastSplitCodeH = target;
+                mirrors.split.setSize(null, target);
+            }
+        }
         function refresh() {
             window.setTimeout(function () {
+                if (ck && ck.status === 'ready') ck.resize('100%', ckHeight);
+                syncSplitHeight();
                 Object.keys(mirrors).forEach(function (key) { mirrors[key].refresh(); });
-                if (ck && ck.status === 'ready') ck.resize('100%', 320);
             }, 0);
         }
         function syncPanels(source) {
@@ -77,7 +108,17 @@
                     { name: 'styles', items: ['Format'] }
                 ]
             });
-            ck.on('instanceReady', function () { syncPanels('code'); });
+            ck.on('instanceReady', function () {
+                syncPanels('code');
+                syncSplitHeight();
+                if (window.ResizeObserver && ck.container && ck.container.$) {
+                    new window.ResizeObserver(syncSplitHeight).observe(ck.container.$);
+                }
+            });
+            ck.on('resize', function (evt) {
+                if (evt && evt.data && evt.data.outerHeight > 0) ckHeight = evt.data.outerHeight;
+                syncSplitHeight();
+            });
             ck.on('change', function () {
                 if (syncing || !ck.focusManager.hasFocus) return;
                 owner = 'visual'; html = ck.getData(); syncPanels('visual');
@@ -131,6 +172,7 @@
         });
         // Capture runs before existing jQuery submit/progress handlers and native serialization.
         textarea.form.addEventListener('submit', function () { textarea.value = html; }, true);
+        window.addEventListener('resize', syncSplitHeight);
         syncPanels('code');
         return { getData: function () { return html; }, refresh: refresh };
     };
