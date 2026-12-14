@@ -2,7 +2,12 @@
     $wskVersion = config('cabinet-wordstat-keywords.version');
     $wskUserId = (int) auth()->id();
     $wskData = [
-        'groups' => $groups->map(fn ($g) => ['id' => (int) $g->id, 'name' => $g->name, 'count' => (int) $g->phrases_count])->values(),
+        'groups' => $groups->map(fn ($g) => [
+            'id' => (int) $g->id,
+            'name' => $g->name,
+            'count' => (int) $g->phrases_count,
+            'minus_count' => (int) ($g->minus_count ?? 0),
+        ])->values(),
         'presets' => $presets->map(fn ($p) => [
             'id' => (int) $p->id,
             'title' => $p->title,
@@ -39,8 +44,10 @@
          data-run-url="{{ route('pages.wordstat-keywords.runs.store', $project->id) }}"
          data-run-status-url="{{ url('/wordstat-keywords/' . $project->id . '/runs') }}"
          data-phrases-url="{{ route('pages.wordstat-keywords.phrases', $project->id) }}"
+         data-copy-url="{{ route('pages.wordstat-keywords.phrases.copy', $project->id) }}"
          data-bulk-url="{{ route('pages.wordstat-keywords.phrases.bulk', $project->id) }}"
          data-groups-url="{{ url('/wordstat-keywords/' . $project->id . '/groups') }}"
+         data-clear-url="{{ route('pages.wordstat-keywords.clear', $project->id) }}"
          data-export-url="{{ route('pages.wordstat-keywords.export', $project->id) }}"
          data-preset-store-url="{{ route('pages.wordstat-keywords.presets.store') }}"
          data-preset-delete-url="{{ url('/wordstat-keywords/presets') }}"
@@ -99,6 +106,31 @@
 
                     <div class="cabinet-wsk-option">
                         <div class="form-check">
+                            <input class="form-check-input" type="radio" name="wskMode" id="wskModeFreq" value="freq" data-wsk-mode>
+                            <label class="form-check-label" for="wskModeFreq">{{ __('Только частотность моего списка') }}</label>
+                        </div>
+                        <div class="form-text">{{ __('Каждая фраза из блока 1 проверяется в Wordstat. В список попадает только она и её частота. Хвосты и похожие запросы не сохраняем. Один запрос на фразу.') }}</div>
+                    </div>
+
+                    <div class="cabinet-wsk-option">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="wskMode" id="wskModePick" value="pick" data-wsk-mode checked>
+                            <label class="form-check-label" for="wskModePick">{{ __('Подобрать запросы из Wordstat') }}</label>
+                        </div>
+                        <div class="form-text">{{ __('Кроме ваших фраз сохраним запросы, где есть эти слова, и похожие запросы.') }}</div>
+                    </div>
+
+                    <div class="cabinet-wsk-option">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="wskPhraseFreq" data-wsk-setting="phrase_freq" value="1">
+                            <label class="form-check-label" for="wskPhraseFreq">{{ __('Собрать фразовую частотность') }}</label>
+                        </div>
+                        <div class="form-text">{{ __('Для каждой фразы, которую проверяем в Wordstat, сделаем ещё один запрос в кавычках, например «окна пвх». Это отдельный расход лимита: одна фраза — ещё один запрос.') }}</div>
+                    </div>
+
+                    <div data-wsk-pick-settings>
+                    <div class="cabinet-wsk-option">
+                        <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="wskColLeft" value="left" data-wsk-column>
                             <label class="form-check-label" for="wskColLeft">{{ __('Запросы, где есть ваша фраза') }}</label>
                         </div>
@@ -117,6 +149,7 @@
                         <label class="form-label mb-1" for="wskLeftLimit">{{ __('Сколько запросов сохранить по каждой вашей фразе') }}</label>
                         <input type="text" inputmode="numeric" id="wskLeftLimit" class="form-control form-control-sm sa-num-space" data-wsk-setting="left_limit" style="max-width: 180px">
                         <div class="form-text">{{ __('Например, для «окна пвх» и числа 200 сохраним до 200 самых частых запросов с этими словами: «окна пвх цена», «окна пвх москва» и т. д. Редкие хвосты отбрасываются. От 1 до 2 000. Расход запросов не меняется — одна фраза = один запрос.') }}</div>
+                    </div>
                     </div>
                 </div>
 
@@ -159,6 +192,7 @@
                         <summary>{{ __('Дополнительно: расширение списка и исключения') }}</summary>
                         <div class="row g-4 mt-0 pt-3">
                             <div class="col-md-6">
+                                <div data-wsk-expand-settings>
                                 <div class="cabinet-wsk-option">
                                     <label class="form-label mb-1" for="wskDepth">{{ __('Расширить список') }}</label>
                                     <select class="form-select" id="wskDepth" data-wsk-setting="depth">
@@ -177,6 +211,7 @@
                                     <label class="form-label mb-1" for="wskDepthMax">{{ __('Сколько найденных фраз расширять всего') }}</label>
                                     <input type="text" inputmode="numeric" id="wskDepthMax" class="form-control form-control-sm sa-num-space" data-wsk-setting="depth_max_seeds" style="max-width: 180px">
                                     <div class="form-text">{{ __('Ограничивает расход запросов. От 0 до 1 000.') }}</div>
+                                </div>
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -253,25 +288,34 @@
                         <button type="button" class="btn btn-outline-secondary" data-wsk-status="minus">{{ __('Исключённые') }}</button>
                     </div>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-primary w-100 mb-2" data-wsk-group-create><i class="bi bi-plus-lg"></i> {{ __('Создать группу') }}</button>
-                <div class="form-text mb-2">{{ __('Нажмите на группу — откроются её фразы. Галочками отметьте несколько групп, чтобы смотреть их вместе. Фразы без группы из блока 1 пойдут в последнюю открытую группу.') }}</div>
+                <div class="cabinet-wsk-groups__actions mb-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-wsk-group-create><i class="bi bi-plus-lg"></i> {{ __('Создать группу') }}</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-wsk-clear><i class="bi bi-trash"></i> {{ __('Очистить') }}</button>
+                </div>
+                <div class="form-text mb-2">{{ __('Нажмите на группу — откроются её фразы. Галочками отметьте несколько групп, чтобы смотреть их вместе. Фразы без группы из блока 1 пойдут в последнюю открытую группу. «Очистить» удалит все группы и фразы проекта.') }}</div>
                 <div data-wsk-groups></div>
             </aside>
             <section class="cabinet-wsk-table">
                 <div class="cabinet-wsk-toolbar">
                     <input type="search" class="form-control form-control-sm cabinet-wsk-toolbar__search" placeholder="{{ __('Поиск по фразам') }}" data-wsk-search>
-                    <select class="form-select form-select-sm w-auto" data-wsk-bulk-action>
-                        <option value="">{{ __('Действие с отмеченными…') }}</option>
-                        <option value="move">{{ __('Перенести в группу') }}</option>
-                        <option value="minus" data-wsk-for-status="active">{{ __('Исключить из списка') }}</option>
-                        <option value="restore" data-wsk-for-status="minus" hidden>{{ __('Вернуть в список') }}</option>
-                        <option value="delete">{{ __('Удалить') }}</option>
-                    </select>
+                    <div class="cabinet-wsk-toolbar__actions">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-wsk-bulk="move"><i class="bi bi-folder-symlink"></i> {{ __('Перенести в группу') }}</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-wsk-bulk="minus" data-wsk-for-status="active"><i class="bi bi-slash-circle"></i> {{ __('Исключить из списка') }}</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-wsk-bulk="restore" data-wsk-for-status="minus" hidden><i class="bi bi-arrow-counterclockwise"></i> {{ __('Вернуть в список') }}</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-wsk-bulk="delete"><i class="bi bi-trash"></i> {{ __('Удалить') }}</button>
+                    </div>
                     <div class="cabinet-wsk-toolbar__group" data-wsk-bulk-group-wrap hidden>
                         <select class="form-select form-select-sm" data-wsk-bulk-group></select>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary" data-wsk-bulk-apply>{{ __('Применить') }}</button>
                     <span class="small text-muted ms-auto" data-wsk-counter></span>
+                    <div class="btn-group" data-wsk-copy-wrap hidden>
+                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-clipboard"></i> {{ __('Скопировать') }}</button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><button type="button" class="dropdown-item" data-wsk-copy="phrases">{{ __('Только слова') }}</button></li>
+                            <li><button type="button" class="dropdown-item" data-wsk-copy="freq">{{ __('Слова и частота') }}</button></li>
+                            <li><button type="button" class="dropdown-item" data-wsk-copy="all">{{ __('Все столбцы') }}</button></li>
+                        </ul>
+                    </div>
                     <a class="btn btn-sm btn-outline-secondary" href="#" data-wsk-export-group hidden><i class="bi bi-file-earmark-excel"></i> <span data-wsk-export-label>{{ __('Excel: только эта группа') }}</span></a>
                 </div>
                 <div class="table-responsive cabinet-wsk-table__scroll">
@@ -282,6 +326,7 @@
                             <th class="cabinet-wsk-sortable" data-wsk-sort="phrase">{{ __('Фраза') }} <span class="cabinet-wsk-sort-mark"></span></th>
                             <th class="cabinet-wsk-sortable" data-wsk-sort="group" data-wsk-group-col hidden>{{ __('Группа') }} <span class="cabinet-wsk-sort-mark"></span></th>
                             <th class="cabinet-wsk-sortable text-end" data-wsk-sort="freq">{{ __('Частота в Wordstat') }} <span class="cabinet-wsk-sort-mark"></span></th>
+                            <th class="cabinet-wsk-sortable text-end" data-wsk-sort="phrase_freq">{{ __('Фразовая частота') }} <span class="cabinet-wsk-sort-mark"></span></th>
                             <th>{{ __('Откуда') }}</th>
                         </tr>
                         </thead>

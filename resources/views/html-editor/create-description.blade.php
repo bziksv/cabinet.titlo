@@ -13,7 +13,7 @@
         <p class="cabinet-he-form-hint text-secondary mb-4">
             {{ __('Edit visually on the left — HTML code updates on the right. You can edit either side.') }}
         </p>
-        <form action="{{ route('save.description') }}" method="POST">
+        <form action="{{ route('save.description') }}" method="POST" data-he-save-form>
             @csrf
             <div class="mb-3">
                 <label class="form-label" for="project_id">{{ __('Project') }}</label>
@@ -23,16 +23,16 @@
                     @endforeach
                 </select>
             </div>
+            @include('html-editor.partials.cabinet-he-text-title', ['titleValue' => old('title')])
             @include('html-editor.partials.cabinet-he-presets')
             @include('html-editor.partials.cabinet-he-editor-split', [
                 'fieldValue' => old('description'),
                 'invalid' => $errors->has('description'),
             ])
             @error('description') <div class="invalid-feedback d-block mb-3">{{ $message }}</div> @enderror
-            <div class="d-flex flex-wrap gap-2">
-                <button type="submit" class="btn btn-secondary">{{ __('Save HTML text') }}</button>
-                <a href="{{ route('HTML.editor') }}" class="btn btn-outline-secondary">{{ __('Back to projects') }}</a>
-            </div>
+            @include('html-editor.partials.cabinet-he-save-bar', [
+                'backUrl' => route('HTML.editor'),
+            ])
         </form>
     </div>
 

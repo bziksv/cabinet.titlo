@@ -19,6 +19,7 @@ class EditProjectDescriptionRequest extends FormRequest
     {
         return [
             'description' => 'required|min:10|max:4294967295',
+            'title' => 'nullable|string|max:255',
         ];
     }
 

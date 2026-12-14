@@ -193,15 +193,36 @@
         $('[data-wsk-setting="minus_words"]').val((s.minus_words || []).join(', '));
         $('[data-wsk-setting="stop_words"]').val((s.stop_words || []).join(', '));
         $('[data-wsk-column]').each(function () { this.checked = (s.columns || []).indexOf(this.value) !== -1; });
+        $('[data-wsk-setting="phrase_freq"]').prop('checked', !!s.phrase_freq);
+        var freqOnly = !!s.freq_only;
+        $('#wskModeFreq').prop('checked', freqOnly);
+        $('#wskModePick').prop('checked', !freqOnly);
+        syncCollectMode();
+    }
+
+    function freqOnlyMode() {
+        return $('[data-wsk-mode]:checked').val() === 'freq';
+    }
+
+    function syncCollectMode() {
+        var freqOnly = freqOnlyMode();
+        $('[data-wsk-pick-settings]').prop('hidden', freqOnly);
+        $('[data-wsk-expand-settings]').prop('hidden', freqOnly);
+        if (!$('[data-wsk-run-btn]').prop('disabled')) {
+            $('[data-wsk-run-btn]').text(freqOnly ? 'Собрать частотность' : 'Запустить сбор');
+        }
     }
 
     function readSettings() {
+        var freqOnly = freqOnlyMode();
         return {
+            freq_only: freqOnly,
+            phrase_freq: $('[data-wsk-setting="phrase_freq"]').prop('checked'),
             region_ids: $('[data-wsk-setting="region_ids"]').val() || [],
             device: $('[data-wsk-setting="device"]').val(),
             columns: $('[data-wsk-column]:checked').map(function () { return this.value; }).get(),
             left_limit: digits($('[data-wsk-setting="left_limit"]').val()),
-            depth: parseInt($('[data-wsk-setting="depth"]').val(), 10) || 0,
+            depth: freqOnly ? 0 : (parseInt($('[data-wsk-setting="depth"]').val(), 10) || 0),
             depth_left_limit: digits($('[data-wsk-setting="depth_left_limit"]').val()),
             depth_max_seeds: digits($('[data-wsk-setting="depth_max_seeds"]').val()),
             minus_words: $('[data-wsk-setting="minus_words"]').val(),
@@ -325,7 +346,13 @@
             if (j.estimate.depth) {
                 html += ' <span class="text-muted">(из них на расширение списка до ' + fmt(j.estimate.depth) + ')</span>';
             }
+            if ($('[data-wsk-setting="phrase_freq"]').prop('checked')) {
+                html += ' <span class="text-muted">(с фразовой частотностью)</span>';
+            }
             html += '.</div>';
+            if (freqOnlyMode()) {
+                html += '<div class="small text-muted mt-1">В список попадут только фразы из блока 1 и их частота.</div>';
+            }
             if (j.groups.length) {
                 html += '<div class="small text-muted mt-1">' + j.groups.map(esc).join(', ') + '</div>';
             }
@@ -445,10 +472,18 @@
         loadPhrases(1);
     }
 
+    function groupVisibleCount(g) {
+        return status === 'minus' ? (g.minus_count || 0) : (g.count || 0);
+    }
+
+    function groupAllPhrasesCount(g) {
+        return (g.count || 0) + (g.minus_count || 0);
+    }
+
     function renderGroups() {
         var canMerge = state.groups.length > 1;
         var all = state.groups.length > 1 && viewIds.length === state.groups.length;
-        var total = state.groups.reduce(function (sum, g) { return sum + (g.count || 0); }, 0);
+        var total = state.groups.reduce(function (sum, g) { return sum + groupVisibleCount(g); }, 0);
         var head = state.groups.length > 1
             ? '<div class="cabinet-wsk-group cabinet-wsk-group--all' + (all ? ' is-active' : '') + '">' +
                 '<button type="button" class="cabinet-wsk-group__name" data-wsk-group-all>Все группы</button>' +
@@ -458,7 +493,7 @@
             return '<div class="cabinet-wsk-group' + (isViewed(g.id) ? ' is-active' : '') + '" data-group-id="' + g.id + '">' +
                 (state.groups.length > 1 ? '<input type="checkbox" class="form-check-input mt-0" data-wsk-group-check aria-label="Показать вместе с другими"' + (isViewed(g.id) ? ' checked' : '') + '>' : '') +
                 '<button type="button" class="cabinet-wsk-group__name" data-wsk-group-open>' + esc(g.name) + '</button>' +
-                '<span class="cabinet-wsk-group__count">' + fmt(g.count) + '</span>' +
+                '<span class="cabinet-wsk-group__count">' + fmt(groupVisibleCount(g)) + '</span>' +
                 '<span class="cabinet-wsk-group__actions">' +
                 '<button type="button" class="btn btn-link btn-sm p-0" data-wsk-group-rename aria-label="Переименовать группу"><i class="bi bi-pencil"></i></button>' +
                 (canMerge ? '<button type="button" class="btn btn-link btn-sm p-0" data-wsk-group-merge aria-label="Объединить с другой группой"><i class="bi bi-intersect"></i></button>' : '') +
@@ -479,11 +514,14 @@
         $bg.trigger('change.select2');
 
         var $exp = $('[data-wsk-export-group]');
+        var $copy = $('[data-wsk-copy-wrap]');
         if (viewIds.length) {
             $exp.attr('href', ds.exportUrl + '?group_ids=' + encodeURIComponent(viewIds.join(','))).prop('hidden', false);
             $exp.find('[data-wsk-export-label]').text(viewIds.length > 1 ? 'Excel: выбранные группы (' + fmt(viewIds.length) + ')' : 'Excel: только эта группа');
+            $copy.prop('hidden', false);
         } else {
             $exp.prop('hidden', true);
+            $copy.prop('hidden', true);
         }
         renderDefaultGroupHint();
     }
@@ -547,7 +585,7 @@
         }
         confirmAction({
             title: 'Удалить группу',
-            text: 'Удалить группу «' + g.name + '» вместе с фразами (' + fmt(g.count) + ')?',
+            text: 'Удалить группу «' + g.name + '» вместе с фразами (' + fmt(groupAllPhrasesCount(g)) + ')?',
             okLabel: 'Удалить',
             danger: true
         }, function () {
@@ -555,6 +593,42 @@
                 toast(j.message);
                 reloadGroups();
             }).catch(function (e) { toast(e.message, true); });
+        });
+    });
+
+    $(document).on('click', '[data-wsk-clear]', function () {
+        if (!ds.clearUrl) {
+            return;
+        }
+        var groupsCount = state.groups.length;
+        var phrasesCount = state.groups.reduce(function (sum, g) {
+            return sum + groupAllPhrasesCount(g);
+        }, 0);
+        if (!groupsCount && !phrasesCount) {
+            toast('Уже пусто');
+            return;
+        }
+        confirmAction({
+            title: 'Очистить проект',
+            text: 'Удалить все группы (' + fmt(groupsCount) + ') и все фразы (' + fmt(phrasesCount) + ')? Это нельзя отменить. История запусков останется.',
+            okLabel: 'Очистить',
+            danger: true
+        }, function () {
+            var $btn = $('[data-wsk-clear]').prop('disabled', true);
+            request(ds.clearUrl, 'POST').then(function (j) {
+                toast(j.message);
+                viewIds = [];
+                currentGroupId = null;
+                phrases = [];
+                total = 0;
+                lastPage = 1;
+                page = 1;
+                reloadGroups();
+            }).catch(function (e) {
+                toast(e.message, true);
+            }).then(function () {
+                $btn.prop('disabled', false);
+            });
         });
     });
 
@@ -570,7 +644,7 @@
         var $t = $(mergeEl).find('[data-wsk-merge-target]').empty().append(new Option('', ''));
         state.groups.forEach(function (x) {
             if (String(x.id) !== String(g.id)) {
-                $t.append(new Option(x.name + ' (' + fmt(x.count) + ')', x.id));
+                $t.append(new Option(x.name + ' (' + fmt(groupAllPhrasesCount(x)) + ')', x.id));
             }
         });
         $(mergeEl).find('[data-wsk-merge-text]').text('Фразы группы «' + g.name + '» перейдут в выбранную группу, а сама группа будет удалена.');
@@ -609,15 +683,55 @@
         status = $(this).attr('data-wsk-status');
         $('[data-wsk-status]').removeClass('active');
         $(this).addClass('active');
-        $('[data-wsk-bulk-action] option[data-wsk-for-status]').each(function () {
+        $('[data-wsk-bulk][data-wsk-for-status]').each(function () {
             this.hidden = this.getAttribute('data-wsk-for-status') !== status;
         });
-        $('[data-wsk-bulk-action]').val('').trigger('change');
+        $('[data-wsk-bulk-group-wrap]').prop('hidden', true);
         $('[data-wsk-check-all]').prop('checked', false);
+        renderGroups();
         loadPhrases(1);
     });
 
     /* ---------- таблица фраз ---------- */
+    function phraseListParams() {
+        var q = String($('[data-wsk-search]').val() || '').trim();
+        var params = [
+            'group_ids=' + encodeURIComponent(viewIds.join(',')),
+            'status=' + encodeURIComponent(status),
+            'sort=' + encodeURIComponent(sort.key),
+            'dir=' + (sort.dir > 0 ? 'asc' : 'desc')
+        ];
+        if (q) {
+            params.push('q=' + encodeURIComponent(q));
+        }
+        return params;
+    }
+
+    function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function (resolve, reject) {
+            var area = document.createElement('textarea');
+            area.value = text;
+            area.setAttribute('readonly', '');
+            area.style.position = 'fixed';
+            area.style.left = '-9999px';
+            document.body.appendChild(area);
+            area.select();
+            try {
+                if (!document.execCommand('copy')) {
+                    reject(new Error('copy failed'));
+                } else {
+                    resolve();
+                }
+            } catch (err) {
+                reject(err);
+            }
+            document.body.removeChild(area);
+        });
+    }
+
     function loadPhrases(targetPage) {
         if (targetPage !== undefined) {
             page = Math.max(1, parseInt(targetPage, 10) || 1);
@@ -631,18 +745,10 @@
             renderRows();
             return;
         }
-        var q = String($('[data-wsk-search]').val() || '').trim();
-        var params = [
-            'group_ids=' + encodeURIComponent(viewIds.join(',')),
-            'status=' + encodeURIComponent(status),
+        var params = phraseListParams().concat([
             'page=' + encodeURIComponent(page),
-            'per_page=' + encodeURIComponent(PER_PAGE),
-            'sort=' + encodeURIComponent(sort.key),
-            'dir=' + (sort.dir > 0 ? 'asc' : 'desc')
-        ];
-        if (q) {
-            params.push('q=' + encodeURIComponent(q));
-        }
+            'per_page=' + encodeURIComponent(PER_PAGE)
+        ]);
         request(ds.phrasesUrl + '?' + params.join('&')).then(function (j) {
             if (seq !== loadSeq) {
                 return;
@@ -675,6 +781,7 @@
                 '<td>' + esc(p.phrase) + '</td>' +
                 (multi ? '<td class="text-muted small">' + esc(groupName(p.group_id)) + '</td>' : '') +
                 '<td class="text-end cabinet-wsk-num">' + fmt(p.freq) + '</td>' +
+                '<td class="text-end cabinet-wsk-num">' + (p.freq_phrase === null || typeof p.freq_phrase === 'undefined' ? '—' : fmt(p.freq_phrase)) + '</td>' +
                 '<td class="text-muted small">' + esc(SOURCES[p.source] || p.source) + (p.depth ? ' · из расширения, круг ' + fmt(p.depth) : '') + '</td></tr>';
         }).join(''));
 
@@ -790,49 +897,102 @@
         syncRowSelection();
         updateCounter();
     });
-    $(document).on('change', '[data-wsk-bulk-action]', function () {
-        $('[data-wsk-bulk-group-wrap]').prop('hidden', this.value !== 'move');
-    });
+    function selectedPhraseIds() {
+        return $('[data-wsk-check]:checked').map(function () { return parseInt(this.value, 10); }).get();
+    }
 
-    $(document).on('click', '[data-wsk-bulk-apply]', function () {
-        var action = $('[data-wsk-bulk-action]').val();
-        var ids = $('[data-wsk-check]:checked').map(function () { return parseInt(this.value, 10); }).get();
-        if (!action) {
-            toast('Выберите действие', true);
-            return;
-        }
+    function runBulk(action, groupId) {
+        var ids = selectedPhraseIds();
         if (!ids.length) {
             toast('Отметьте фразы в таблице', true);
             return;
         }
-        var rawGroup = $('[data-wsk-bulk-group]').val();
-        var groupId = parseInt(rawGroup, 10) || null;
-        if (action === 'move' && !groupId && rawGroup !== NEW_GROUP) {
-            toast('Выберите группу, куда перенести фразы', true);
+        request(ds.bulkUrl, 'POST', { ids: ids, action: action, group_id: groupId || null }).then(function (j) {
+            toast('Готово: ' + fmt(j.affected));
+            $('[data-wsk-bulk-group-wrap]').prop('hidden', true);
+            $('[data-wsk-bulk-group]').val('').trigger('change');
+            reloadGroups();
+        }).catch(function (e) { toast(e.message, true); });
+    }
+
+    $(document).on('click', '[data-wsk-bulk]', function () {
+        var action = $(this).attr('data-wsk-bulk');
+        var ids = selectedPhraseIds();
+        if (!ids.length) {
+            toast('Отметьте фразы в таблице', true);
             return;
         }
-        var run = function (targetId) {
-            request(ds.bulkUrl, 'POST', { ids: ids, action: action, group_id: targetId || groupId }).then(function (j) {
-                toast('Готово: ' + fmt(j.affected));
-                reloadGroups();
-            }).catch(function (e) { toast(e.message, true); });
-        };
-        if (action === 'move' && rawGroup === NEW_GROUP) {
-            createGroup(function (g) {
-                $('[data-wsk-bulk-group]').val('');
-                run(g.id);
-            });
-        } else if (action === 'delete') {
-            confirmAction({ title: 'Удалить фразы', text: 'Удалить выбранные фразы (' + fmt(ids.length) + ')?', okLabel: 'Удалить', danger: true }, function () { run(); });
-        } else {
-            run();
+        if (action === 'move') {
+            var $wrap = $('[data-wsk-bulk-group-wrap]');
+            $wrap.prop('hidden', false);
+            var $bg = $('[data-wsk-bulk-group]');
+            if (hasSelect2()) {
+                $bg.select2('open');
+            } else {
+                $bg.trigger('focus');
+            }
+            return;
         }
+        if (action === 'delete') {
+            confirmAction({
+                title: 'Удалить фразы',
+                text: 'Удалить выбранные фразы (' + fmt(ids.length) + ')?',
+                okLabel: 'Удалить',
+                danger: true
+            }, function () { runBulk('delete'); });
+            return;
+        }
+        runBulk(action);
+    });
+
+    $(document).on('change', '[data-wsk-bulk-group]', function () {
+        var rawGroup = $(this).val();
+        if (!rawGroup) {
+            return;
+        }
+        var ids = selectedPhraseIds();
+        if (!ids.length) {
+            toast('Отметьте фразы в таблице', true);
+            $(this).val('').trigger('change');
+            return;
+        }
+        if (rawGroup === NEW_GROUP) {
+            createGroup(function (g) {
+                runBulk('move', g.id);
+            });
+            return;
+        }
+        runBulk('move', parseInt(rawGroup, 10) || null);
+    });
+
+    $(document).on('click', '[data-wsk-copy]', function () {
+        if (!viewIds.length) {
+            toast('Выберите группу слева', true);
+            return;
+        }
+        var mode = $(this).attr('data-wsk-copy') || 'phrases';
+        var $btn = $('[data-wsk-copy-wrap] .dropdown-toggle').prop('disabled', true);
+        request(ds.copyUrl + '?' + phraseListParams().concat(['mode=' + encodeURIComponent(mode)]).join('&')).then(function (j) {
+            var count = typeof j.count === 'number' ? j.count : 0;
+            if (!count) {
+                toast('В этом списке пока нечего копировать', true);
+                return;
+            }
+            return copyText(j.text || '').then(function () {
+                toast('Скопировано фраз: ' + fmt(count));
+            });
+        }).catch(function () {
+            toast('Не удалось скопировать список. Попробуйте ещё раз.', true);
+        }).then(function () {
+            $btn.prop('disabled', false);
+        });
     });
 
     /* ---------- запуск ---------- */
     $('[data-wsk-region-select]').each(function () { regionSelect($(this)); });
     plainSelect2($('[data-wsk-preset]'), { placeholder: 'Не выбран', allowClear: true });
     plainSelect2($('[data-wsk-bulk-group]'), { placeholder: 'Куда перенести' });
+    $(document).on('change', '[data-wsk-mode]', syncCollectMode);
     applySettings(state.defaults);
     renderPresets(null);
     renderGroups();

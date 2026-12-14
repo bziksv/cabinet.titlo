@@ -18,6 +18,16 @@ class WordstatSettingsTest extends TestCase
         $this->assertSame(100, $s['depth_max_seeds']);
         $this->assertSame([], $s['minus_words']);
         $this->assertFalse($s['exact_freq']);
+        $this->assertFalse($s['freq_only']);
+        $this->assertFalse($s['phrase_freq']);
+    }
+
+    public function testFreqOnlyKeepsDepthOff(): void
+    {
+        $s = WordstatSettings::normalize(['freq_only' => '1', 'depth' => 2, 'left_limit' => 200]);
+        $this->assertTrue($s['freq_only']);
+        $this->assertSame(0, $s['depth']);
+        $this->assertSame(200, $s['left_limit']);
     }
 
     public function testClampsAndCleans(): void

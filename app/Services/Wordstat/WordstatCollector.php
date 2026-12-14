@@ -92,7 +92,9 @@ class WordstatCollector
 
         $settings = WordstatSettings::normalize((array) $run->settings);
         $query = WordstatPhraseFilter::stripStopWords($seed->phrase, $settings['stop_words']);
-        $limit = $seed->depth === 0 ? $settings['left_limit'] : $settings['depth_left_limit'];
+        $limit = ! empty($settings['freq_only'])
+            ? 1
+            : ($seed->depth === 0 ? $settings['left_limit'] : $settings['depth_left_limit']);
 
         if ($this->throttle) {
             WordstatRateLimiter::acquire();
@@ -107,38 +109,79 @@ class WordstatCollector
 
         $added = 0;
         $newLeft = [];
+        $phraseFreqId = null;
 
-        DB::transaction(function () use ($seed, $run, $settings, $result, &$added, &$newLeft) {
+        DB::transaction(function () use ($seed, $run, $settings, $result, &$added, &$newLeft, &$phraseFreqId) {
             $seedRow = $this->upsertPhrase($run, $seed, $seed->phrase, $result->totalCount, $seed->depth === 0 ? WordstatPhrase::SOURCE_MANUAL : WordstatPhrase::SOURCE_LEFT, null, $added);
             $seedPhraseId = $seedRow ? $seedRow->id : null;
-
-            $candidates = [];
-            if (in_array('left', $settings['columns'], true)) {
-                foreach ($result->left as $row) {
-                    $candidates[] = [$row, WordstatPhrase::SOURCE_LEFT];
-                }
-            }
-            if (in_array('right', $settings['columns'], true)) {
-                foreach ($result->right as $row) {
-                    $candidates[] = [$row, WordstatPhrase::SOURCE_RIGHT];
-                }
+            if ($seedRow && (int) $seedRow->group_id === (int) $seed->group_id) {
+                $phraseFreqId = (int) $seedRow->id;
             }
 
-            foreach ($candidates as [$row, $source]) {
-                if (WordstatPhraseFilter::hasMinusWord($row['phrase'], $settings['minus_words'])) {
-                    continue;
+            if (empty($settings['freq_only'])) {
+                $candidates = [];
+                if (in_array('left', $settings['columns'], true)) {
+                    foreach ($result->left as $row) {
+                        $candidates[] = [$row, WordstatPhrase::SOURCE_LEFT];
+                    }
                 }
-                $before = $added;
-                $this->upsertPhrase($run, $seed, $row['phrase'], $row['count'], $source, $seedPhraseId, $added);
-                if ($added > $before && $source === WordstatPhrase::SOURCE_LEFT) {
-                    $newLeft[] = $row['phrase'];
+                if (in_array('right', $settings['columns'], true)) {
+                    foreach ($result->right as $row) {
+                        $candidates[] = [$row, WordstatPhrase::SOURCE_RIGHT];
+                    }
+                }
+
+                foreach ($candidates as [$row, $source]) {
+                    if (WordstatPhraseFilter::hasMinusWord($row['phrase'], $settings['minus_words'])) {
+                        continue;
+                    }
+                    $before = $added;
+                    $this->upsertPhrase($run, $seed, $row['phrase'], $row['count'], $source, $seedPhraseId, $added);
+                    if ($added > $before && $source === WordstatPhrase::SOURCE_LEFT) {
+                        $newLeft[] = $row['phrase'];
+                    }
                 }
             }
         });
 
+        if (! empty($settings['phrase_freq']) && $phraseFreqId) {
+            $this->collectPhraseFrequency($run, $runUser, $settings, $seed, $phraseFreqId, $query !== '' ? $query : $seed->phrase);
+        }
+
         $this->queueChildren($run, $seed, $settings, $newLeft);
         $seed->update(['status' => WordstatRunSeed::STATUS_DONE]);
         $this->bumpRun($run->id, 0, $added);
+    }
+
+    private function collectPhraseFrequency(WordstatRun $run, $runUser, array $settings, WordstatRunSeed $seed, int $phraseId, string $query): void
+    {
+        $quoted = self::quotedQuery($query);
+        if ($quoted === '') {
+            return;
+        }
+        if ($runUser && ! \App\Support\WordstatKeywordsLimits::canSpend(1, $runUser)) {
+            $this->failRun($run, \App\Support\WordstatKeywordsLimits::limitMessage($runUser));
+
+            return;
+        }
+        if ($this->throttle) {
+            WordstatRateLimiter::acquire();
+        }
+        $result = $this->client->words($quoted, $settings['region_ids'], $settings['device'], 1);
+        WordstatRequestLog::query()->create([
+            'user_id' => $run->user_id, 'project_id' => $run->project_id, 'run_id' => $run->id, 'kind' => 'phrase_freq', 'created_at' => now(),
+        ]);
+        WordstatRunSeed::query()->whereKey($seed->id)->increment('requests_used');
+        WordstatRun::query()->whereKey($run->id)->increment('requests_used');
+
+        WordstatPhrase::query()->whereKey($phraseId)->where('group_id', $seed->group_id)->update(['freq_phrase' => $result->totalCount]);
+    }
+
+    public static function quotedQuery(string $query): string
+    {
+        $clean = trim(str_replace('"', '', $query));
+
+        return $clean === '' ? '' : '"' . $clean . '"';
     }
 
     private function upsertPhrase(WordstatRun $run, WordstatRunSeed $seed, string $phrase, int $freq, string $source, ?int $seedPhraseId, int &$added): ?WordstatPhrase

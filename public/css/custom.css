@@ -1691,3 +1691,13 @@ a.bg-purple-light:focus, a.bg-purple-light:hover, button.bg-purple-light:focus, 
     text-decoration: underline;
 }
 
+
+/* adminlte.js respectReducedMotion() при prefers-reduced-motion дописывает в конец <head>
+   * { transition-duration: 0.01ms !important }. transition-property по умолчанию all → у каждого
+   элемента появляется переход width/height, и код, который меняет размер и сразу меряет
+   (CKEditor convertToPx/resize), читает старое значение. Перебиваем специфичностью — тот <style> позже нас. */
+body.reduce-motion *,
+body.reduce-motion *::before,
+body.reduce-motion *::after {
+    transition-duration: 0s !important;
+}

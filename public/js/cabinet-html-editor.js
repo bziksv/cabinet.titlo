@@ -368,7 +368,7 @@
             indentWithTabs: false,
             matchBrackets: true,
             autoCloseBrackets: true,
-            autoCloseTags: true,
+            autoCloseTags: false,
             matchTags: { bothTags: true },
             foldGutter: true,
             gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter'],
@@ -386,16 +386,6 @@
         });
     }
 
-    function refreshHtmlCodeMirror(codeMirror, stacked) {
-        if (!codeMirror) {
-            return;
-        }
-        var pane = codeMirror.getWrapperElement().closest('.cabinet-he-pane-body');
-        var height = pane ? Math.max(280, pane.clientHeight - 12) : (stacked ? 360 : 320);
-        codeMirror.setSize('100%', height);
-        codeMirror.refresh();
-    }
-
     function initSplitLayout(split, editor, codeMirror) {
         var wrap = split.closest('[data-he-split-wrap]');
         if (!wrap) {
@@ -404,10 +394,111 @@
 
         var storageKey = split.getAttribute('data-he-layout-storage-key') || 'cabinet-he-editor-layout';
         var buttons = wrap.querySelectorAll('[data-he-layout-mode]');
-        var heights = { side: 360, stacked: 440 };
+        var fullscreenBtn = wrap.querySelector('[data-he-fullscreen]');
+        var heights = { side: 360, stacked: 440, stackedCode: 360 };
+        var currentMode = 'side';
+        var fullscreen = false;
+        var visualPane = split.querySelector('.cabinet-he-split-col--visual .cabinet-he-pane');
+        var codePane = split.querySelector('.cabinet-he-split-col--code .cabinet-he-pane');
+
+        function paneChrome(pane) {
+            var head = pane.querySelector('.cabinet-he-pane-head');
+            return (head ? head.offsetHeight : 0) + 2;
+        }
+
+        function codeChrome() {
+            var meta = codePane.querySelector('[data-he-html-meta]');
+            // + вертикальный padding .cabinet-he-pane-body (0.75rem × 2)
+            return paneChrome(codePane) + (meta ? meta.offsetHeight + 8 : 0) + 24;
+        }
+
+        // Код не растёт под длину HTML: в «Рядом» он ровно по высоте визуального окна
+        // (и тянется за его уголком resize), в «Код снизу» — фиксированная высота.
+        function syncCodeHeight() {
+            if (fullscreen || !codeMirror || !visualPane || !codePane) {
+                return;
+            }
+            if (currentMode === 'stacked') {
+                codePane.style.height = '';
+                codeMirror.setSize('100%', heights.stackedCode);
+                codeMirror.refresh();
+                return;
+            }
+            var ckRoot = editor && editor.container ? editor.container.$ : null;
+            if (!ckRoot) {
+                return;
+            }
+            var target = Math.round(ckRoot.offsetHeight + paneChrome(visualPane));
+            codePane.style.height = target + 'px';
+            codeMirror.setSize('100%', Math.max(120, target - codeChrome()));
+            codeMirror.refresh();
+        }
+
+        function sizeEditors() {
+            var stacked = currentMode === 'stacked';
+            if (visualPane && codePane) {
+                visualPane.style.height = '';
+                codePane.style.height = '';
+            }
+            if (fullscreen && visualPane && codePane) {
+                var gap = 16;
+                var available = Math.max(320, wrap.getBoundingClientRect().bottom - split.getBoundingClientRect().top - gap);
+                var visualHeight = stacked ? Math.round((available - gap) * 0.58) : available;
+                var codeHeight = stacked ? available - gap - visualHeight : available;
+                visualPane.style.height = visualHeight + 'px';
+                codePane.style.height = codeHeight + 'px';
+                if (editor && typeof editor.resize === 'function') {
+                    var ckRoot = editor.container ? editor.container.$ : null;
+                    var ckTop = ckRoot ? ckRoot.querySelector('.cke_top') : null;
+                    var ckBottom = ckRoot ? ckRoot.querySelector('.cke_bottom') : null;
+                    var ckChrome = (ckTop ? ckTop.offsetHeight : 0) + (ckBottom ? ckBottom.offsetHeight : 0) + 2;
+                    var contentsHeight = Math.max(120, Math.round(visualHeight - paneChrome(visualPane) - ckChrome));
+                    var contents = editor.ui.space('contents');
+                    if (contents) {
+                        contents.setStyle('height', contentsHeight + 'px');
+                    }
+                }
+                if (codeMirror) {
+                    codeMirror.setSize('100%', Math.max(120, codeHeight - codeChrome()));
+                    codeMirror.refresh();
+                }
+                return;
+            }
+            if (editor && typeof editor.resize === 'function') {
+                editor.resize('100%', stacked ? heights.stacked : heights.side);
+            }
+            syncCodeHeight();
+        }
+
+        function setFullscreen(on) {
+            fullscreen = !!on;
+            wrap.classList.toggle('cabinet-he-split-wrap--fullscreen', fullscreen);
+            document.documentElement.classList.toggle('cabinet-he-fullscreen-open', fullscreen);
+            document.body.classList.toggle('cabinet-he-fullscreen-open', fullscreen);
+            if (fullscreenBtn) {
+                fullscreenBtn.classList.toggle('active', fullscreen);
+                fullscreenBtn.setAttribute('aria-pressed', fullscreen ? 'true' : 'false');
+                var label = fullscreenBtn.querySelector('[data-he-fullscreen-label]');
+                if (label) {
+                    label.textContent = fullscreenBtn.getAttribute(fullscreen ? 'data-he-label-exit' : 'data-he-label-enter') || '';
+                }
+                var icon = fullscreenBtn.querySelector('.bi');
+                if (icon) {
+                    icon.className = 'bi ' + (fullscreen ? 'bi-fullscreen-exit' : 'bi-arrows-fullscreen') + ' me-1';
+                }
+            }
+            var maximize = editor && editor.getCommand && editor.getCommand('maximize');
+            if (maximize && window.CKEDITOR) {
+                maximize.setState(fullscreen ? window.CKEDITOR.TRISTATE_ON : window.CKEDITOR.TRISTATE_OFF);
+            }
+            sizeEditors();
+            // Тема анимирует отступы — досчитываем после перехода.
+            setTimeout(sizeEditors, 350);
+        }
 
         function applyLayout(mode) {
-            var stacked = mode === 'stacked';
+            currentMode = mode === 'stacked' ? 'stacked' : 'side';
+            var stacked = currentMode === 'stacked';
             split.classList.toggle('cabinet-he-split--stacked', stacked);
             split.classList.toggle('cabinet-he-split--side', !stacked);
             buttons.forEach(function (btn) {
@@ -415,10 +506,7 @@
                 btn.classList.toggle('active', active);
                 btn.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
-            if (editor && typeof editor.resize === 'function') {
-                editor.resize('100%', stacked ? heights.stacked : heights.side);
-            }
-            refreshHtmlCodeMirror(codeMirror, stacked);
+            sizeEditors();
             try {
                 window.localStorage.setItem(storageKey, mode);
             } catch (e) {
@@ -441,6 +529,325 @@
             btn.addEventListener('click', function () {
                 applyLayout(btn.getAttribute('data-he-layout-mode') || 'side');
             });
+        });
+
+        if (fullscreenBtn) {
+            fullscreenBtn.addEventListener('click', function () {
+                setFullscreen(!fullscreen);
+            });
+        }
+
+        // Родной maximize CKEditor разворачивает только визуальное окно — заменяем своим на всю связку.
+        if (editor) {
+            editor.on('resize', syncCodeHeight);
+            editor.on('beforeCommandExec', function (evt) {
+                if (evt.data && evt.data.name === 'maximize') {
+                    evt.cancel();
+                    setFullscreen(!fullscreen);
+                }
+            });
+            editor.on('key', function (evt) {
+                if (fullscreen && evt.data && evt.data.keyCode === 27) {
+                    setFullscreen(false);
+                }
+            });
+        }
+
+        document.addEventListener('keydown', function (event) {
+            var dialogOpen = window.CKEDITOR && window.CKEDITOR.dialog && window.CKEDITOR.dialog.getCurrent && window.CKEDITOR.dialog.getCurrent();
+            if (fullscreen && event.key === 'Escape' && !dialogOpen) {
+                setFullscreen(false);
+            }
+        });
+
+        window.addEventListener('resize', debounce(function () {
+            if (fullscreen) {
+                sizeEditors();
+            }
+        }, 120));
+    }
+
+    var SYNC_HIGHLIGHT = 'cabinet-he-sync';
+    var WORD_RE;
+    try {
+        WORD_RE = new RegExp('[\\p{L}\\p{N}]+', 'gu');
+    } catch (e) {
+        WORD_RE = /[A-Za-zА-Яа-яЁё0-9]+/g;
+    }
+
+    function tokenize(text, offset, out) {
+        WORD_RE.lastIndex = 0;
+        var m;
+        while ((m = WORD_RE.exec(text)) !== null) {
+            out.push({ word: m[0].toLowerCase(), start: offset + m.index, end: offset + m.index + m[0].length });
+        }
+        return out;
+    }
+
+    // Слова видимого текста в HTML-коде: вне тегов, комментариев, script/style; сущности не считаем словами.
+    function codeTokens(code) {
+        var tokens = [];
+        var i = 0;
+        var n = code.length;
+        var lower = code.toLowerCase();
+        while (i < n) {
+            var lt = code.indexOf('<', i);
+            if (lt === -1) {
+                lt = n;
+            }
+            if (lt > i) {
+                var text = code.slice(i, lt).replace(/&[#a-zA-Z0-9]+;/g, function (ent) {
+                    return new Array(ent.length + 1).join(' ');
+                });
+                tokenize(text, i, tokens);
+            }
+            if (lt >= n) {
+                break;
+            }
+            var end;
+            if (code.substr(lt, 4) === '<!--') {
+                end = code.indexOf('-->', lt + 4);
+                end = end === -1 ? n : end + 3;
+            } else {
+                end = code.indexOf('>', lt + 1);
+                end = end === -1 ? n : end + 1;
+                var raw = /^<(script|style)\b/.exec(lower.substr(lt, 8));
+                if (raw) {
+                    var close = lower.indexOf('</' + raw[1], end);
+                    end = close === -1 ? n : close;
+                }
+            }
+            i = end;
+        }
+        return tokens;
+    }
+
+    function textNodes(body) {
+        var doc = body.ownerDocument;
+        var walker = doc.createTreeWalker(body, 4, {
+            acceptNode: function (node) {
+                var parent = node.parentNode && node.parentNode.nodeName;
+                return parent === 'SCRIPT' || parent === 'STYLE' ? 2 : 1;
+            },
+        });
+        var nodes = [];
+        var node;
+        while ((node = walker.nextNode())) {
+            nodes.push(node);
+        }
+        return nodes;
+    }
+
+    function occurrenceIndex(tokens, target) {
+        var count = 0;
+        for (var i = 0; i < tokens.length && tokens[i] !== target; i++) {
+            if (tokens[i].word === target.word) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    function initPaneSync(split, editor, codeMirror) {
+        var wrap = split.closest('[data-he-split-wrap]');
+        var toggle = wrap ? wrap.querySelector('[data-he-sync-toggle]') : null;
+        if (!codeMirror || !toggle) {
+            return;
+        }
+
+        var storageKey = 'cabinet-he-pane-sync';
+        try {
+            if (window.localStorage.getItem(storageKey) === '0') {
+                toggle.checked = false;
+            }
+        } catch (e) {
+            // ignore
+        }
+
+        var ignoreUntil = { code: 0, visual: 0 };
+        var codeMark = null;
+
+        function enabled() {
+            return toggle.checked && editor.mode === 'wysiwyg' && !!editor.document;
+        }
+
+        function visualWindow() {
+            return editor.document ? editor.document.getWindow().$ : null;
+        }
+
+        function visualBody() {
+            return editor.document ? editor.document.getBody().$ : null;
+        }
+
+        function clearMarks() {
+            if (codeMark) {
+                codeMark.clear();
+                codeMark = null;
+            }
+            var win = visualWindow();
+            if (win && win.CSS && win.CSS.highlights) {
+                win.CSS.highlights.delete(SYNC_HIGHLIGHT);
+            }
+        }
+
+        function scrollRatio(top, scrollHeight, clientHeight) {
+            var max = scrollHeight - clientHeight;
+            return max > 0 ? Math.min(1, Math.max(0, top / max)) : 0;
+        }
+
+        function scrollVisualTo(ratio) {
+            var win = visualWindow();
+            if (!win) {
+                return;
+            }
+            var el = win.document.scrollingElement || win.document.documentElement;
+            ignoreUntil.visual = Date.now() + 120;
+            win.scrollTo(0, ratio * Math.max(0, el.scrollHeight - win.innerHeight));
+        }
+
+        codeMirror.on('scroll', function () {
+            if (!enabled() || Date.now() < ignoreUntil.code) {
+                return;
+            }
+            var info = codeMirror.getScrollInfo();
+            scrollVisualTo(scrollRatio(info.top, info.height, info.clientHeight));
+        });
+
+        function onVisualScroll() {
+            if (!enabled() || Date.now() < ignoreUntil.visual) {
+                return;
+            }
+            var win = visualWindow();
+            var el = win.document.scrollingElement || win.document.documentElement;
+            var ratio = scrollRatio(win.scrollY, el.scrollHeight, win.innerHeight);
+            var info = codeMirror.getScrollInfo();
+            ignoreUntil.code = Date.now() + 120;
+            codeMirror.scrollTo(null, ratio * Math.max(0, info.height - info.clientHeight));
+        }
+
+        function highlightInVisual(target, nth) {
+            var body = visualBody();
+            var win = visualWindow();
+            if (!body || !win) {
+                return;
+            }
+            var nodes = textNodes(body);
+            var seen = 0;
+            for (var i = 0; i < nodes.length; i++) {
+                var tokens = tokenize(nodes[i].data, 0, []);
+                for (var j = 0; j < tokens.length; j++) {
+                    if (tokens[j].word !== target || seen++ < nth) {
+                        continue;
+                    }
+                    var range = win.document.createRange();
+                    range.setStart(nodes[i], tokens[j].start);
+                    range.setEnd(nodes[i], tokens[j].end);
+                    if (win.CSS && win.CSS.highlights && typeof win.Highlight === 'function') {
+                        win.CSS.highlights.set(SYNC_HIGHLIGHT, new win.Highlight(range));
+                    }
+                    var rect = range.getBoundingClientRect();
+                    if (rect.top < 0 || rect.bottom > win.innerHeight) {
+                        ignoreUntil.visual = Date.now() + 200;
+                        win.scrollBy(0, rect.top - win.innerHeight / 3);
+                    }
+                    return;
+                }
+            }
+        }
+
+        function highlightInCode(target, nth) {
+            var tokens = codeTokens(codeMirror.getValue());
+            var seen = 0;
+            for (var i = 0; i < tokens.length; i++) {
+                if (tokens[i].word !== target || seen++ < nth) {
+                    continue;
+                }
+                var from = codeMirror.posFromIndex(tokens[i].start);
+                var to = codeMirror.posFromIndex(tokens[i].end);
+                codeMark = codeMirror.markText(from, to, { className: 'cabinet-he-sync-mark' });
+                ignoreUntil.code = Date.now() + 200;
+                codeMirror.scrollIntoView({ from: from, to: to }, 80);
+                return;
+            }
+        }
+
+        var fromCode = debounce(function () {
+            if (!enabled() || !codeMirror.hasFocus() || codeMirror.somethingSelected()) {
+                return;
+            }
+            clearMarks();
+            var index = codeMirror.indexFromPos(codeMirror.getCursor());
+            var tokens = codeTokens(codeMirror.getValue());
+            for (var i = 0; i < tokens.length; i++) {
+                if (tokens[i].start <= index && index <= tokens[i].end) {
+                    highlightInVisual(tokens[i].word, occurrenceIndex(tokens, tokens[i]));
+                    return;
+                }
+            }
+        }, 150);
+
+        var fromVisual = debounce(function () {
+            if (!enabled()) {
+                return;
+            }
+            var win = visualWindow();
+            var sel = win && win.getSelection();
+            if (!sel || !sel.isCollapsed || !sel.focusNode || sel.focusNode.nodeType !== 3) {
+                return;
+            }
+            clearMarks();
+            var nodes = textNodes(visualBody());
+            var before = [];
+            for (var i = 0; i < nodes.length; i++) {
+                var tokens = tokenize(nodes[i].data, 0, []);
+                if (nodes[i] !== sel.focusNode) {
+                    before = before.concat(tokens);
+                    continue;
+                }
+                for (var j = 0; j < tokens.length; j++) {
+                    if (tokens[j].start <= sel.focusOffset && sel.focusOffset <= tokens[j].end) {
+                        var all = before.concat(tokens.slice(0, j + 1));
+                        highlightInCode(tokens[j].word, occurrenceIndex(all, all[all.length - 1]));
+                        return;
+                    }
+                }
+                return;
+            }
+        }, 150);
+
+        codeMirror.on('cursorActivity', fromCode);
+
+        function bindVisual() {
+            var win = visualWindow();
+            if (!win) {
+                return;
+            }
+            // setData переписывает iframe через document.open: объект document тот же,
+            // но слушатели и <head> стёрты. Повторный addEventListener с той же функцией — no-op.
+            var doc = win.document;
+            if (doc.head && !doc.getElementById('cabinet-he-sync-style')) {
+                var style = doc.createElement('style');
+                style.id = 'cabinet-he-sync-style';
+                style.textContent = '::highlight(' + SYNC_HIGHLIGHT + '){background-color:#fde68a;color:inherit;}';
+                doc.head.appendChild(style);
+            }
+            doc.addEventListener('scroll', onVisualScroll, { passive: true });
+            doc.addEventListener('mouseup', fromVisual);
+            doc.addEventListener('keyup', fromVisual);
+        }
+
+        editor.on('contentDom', bindVisual);
+        bindVisual();
+
+        toggle.addEventListener('change', function () {
+            try {
+                window.localStorage.setItem(storageKey, toggle.checked ? '1' : '0');
+            } catch (e) {
+                // ignore
+            }
+            if (!toggle.checked) {
+                clearMarks();
+            }
         });
     }
 
@@ -477,8 +884,32 @@
             return;
         }
 
+        initPaneSync(split, editor, codeMirror);
+
         var syncingFromSource = false;
         var syncingFromEditor = false;
+        // Источник правды при сохранении — окно, где правили последним: код догоняет визуал с debounce.
+        var lastEdited = null;
+
+        function currentHtml() {
+            if (!codeMirror || lastEdited === 'visual') {
+                return editor.getData();
+            }
+            return codeMirror.getValue();
+        }
+
+        editor.on('change', function () {
+            if (!syncingFromSource && editor.focusManager && editor.focusManager.hasFocus) {
+                lastEdited = 'visual';
+            }
+        });
+        if (codeMirror) {
+            codeMirror.on('change', function (cm, change) {
+                if (!syncingFromEditor && change.origin !== 'setValue') {
+                    lastEdited = 'code';
+                }
+            });
+        }
 
         function updateMeta(html) {
             if (!metaEl) {
@@ -488,6 +919,12 @@
             var textLen = plainTextLength(html);
             metaEl.textContent = htmlLen.toLocaleString('ru-RU') + ' ' + (metaEl.getAttribute('data-he-html-chars-label') || 'chars HTML')
                 + ' · ' + textLen.toLocaleString('ru-RU') + ' ' + (metaEl.getAttribute('data-he-text-chars-label') || 'chars text');
+        }
+
+        // CKEditor нормализует недописанный HTML (<p>&nbsp;</p>, закрывающие теги) —
+        // нельзя писать его обратно в код, пока пользователь там печатает.
+        function codeHasFocus() {
+            return !!(codeMirror && codeMirror.hasFocus());
         }
 
         function readHtmlSource() {
@@ -523,7 +960,7 @@
         }
 
         var syncToSource = debounce(function () {
-            if (syncingFromSource || syncingFromEditor) {
+            if (syncingFromSource || syncingFromEditor || codeHasFocus()) {
                 return;
             }
             writeHtmlSource(editor.getData());
@@ -547,16 +984,13 @@
         editor.on('instanceReady', function () {
             writeHtmlSource(editor.getData());
             initSplitLayout(split, editor, codeMirror);
-            if (codeMirror) {
-                refreshHtmlCodeMirror(codeMirror, split.classList.contains('cabinet-he-split--stacked'));
-            }
             initPresets(root, editorApi);
             initPublicShare(root, editorApi);
         });
         editor.on('change', syncToSource);
         editor.on('mode', syncToSource);
         editor.on('blur', function () {
-            if (syncingFromSource || syncingFromEditor) {
+            if (syncingFromSource || syncingFromEditor || codeHasFocus()) {
                 return;
             }
             writeHtmlSource(editor.getData());
@@ -636,26 +1070,189 @@
 
         var form = root.querySelector('form');
         if (form) {
-            form.addEventListener('submit', function () {
-                // Перед POST сбрасываем debounce и кладём актуальный HTML в поле формы.
-                // Иначе при правке справа (CodeMirror) уходит пустой/старый description.
-                var html = codeMirror ? codeMirror.getValue() : editor.getData();
-                if (codeMirror && editor.getData() !== html) {
-                    syncingFromSource = true;
-                    try {
-                        editor.setData(html);
-                    } finally {
-                        syncingFromSource = false;
+            initSaving(root, form, editor, codeMirror, $textarea, currentHtml);
+        }
+    }
+
+    function initSaving(root, form, editor, codeMirror, $textarea, currentHtml) {
+        var bar = root.querySelector('[data-he-save-bar]');
+        var statusEl = bar ? bar.querySelector('[data-he-save-status]') : null;
+        var ajaxEnabled = form.hasAttribute('data-he-save-form') && typeof window.fetch === 'function';
+        var saving = false;
+        var savedHtml = null;
+        var leaving = false;
+
+        function label(name, fallback) {
+            return (bar && bar.getAttribute('data-he-label-' + name)) || fallback;
+        }
+
+        function setStatus(text, tone) {
+            if (!statusEl) {
+                return;
+            }
+            statusEl.textContent = text || '';
+            statusEl.classList.remove('text-muted', 'text-success', 'text-danger', 'text-warning');
+            statusEl.classList.add(tone ? 'text-' + tone : 'text-muted');
+        }
+
+        var titleInput = form.querySelector('[data-he-text-title]');
+        var savedTitle = titleInput ? titleInput.value : '';
+
+        function isDirty() {
+            if (titleInput && titleInput.value !== savedTitle) {
+                return true;
+            }
+            return savedHtml !== null && currentHtml() !== savedHtml;
+        }
+
+        function refreshDirty() {
+            if (!saving && isDirty()) {
+                setStatus(label('dirty', 'Unsaved changes'), 'warning');
+            }
+        }
+
+        var kbd = bar ? bar.querySelector('.cabinet-he-save-kbd') : null;
+        if (kbd && /Mac|iPhone|iPad/.test(navigator.platform || '')) {
+            kbd.textContent = '⌘S';
+        }
+
+        editor.on('instanceReady', function () {
+            savedHtml = currentHtml();
+        });
+        editor.on('change', debounce(refreshDirty, 300));
+        if (codeMirror) {
+            codeMirror.on('change', debounce(refreshDirty, 300));
+        }
+        if (titleInput) {
+            titleInput.addEventListener('input', debounce(refreshDirty, 300));
+        }
+
+        function firstError(data) {
+            if (data && data.errors) {
+                var keys = Object.keys(data.errors);
+                if (keys.length && data.errors[keys[0]] && data.errors[keys[0]][0]) {
+                    return data.errors[keys[0]][0];
+                }
+            }
+            return data && data.message;
+        }
+
+        function saveInBackground() {
+            if (saving) {
+                return;
+            }
+            var html = currentHtml();
+            var title = titleInput ? titleInput.value : '';
+            saving = true;
+            setStatus(label('saving', 'Saving…'));
+            var body = new FormData(form);
+            body.set('description', html);
+            body.delete('exit');
+
+            fetch(form.action, {
+                method: 'POST',
+                body: body,
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            }).then(function (response) {
+                return response.json().catch(function () {
+                    return {};
+                }).then(function (data) {
+                    if (!response.ok || !data.ok) {
+                        throw new Error(firstError(data) || ('HTTP ' + response.status));
+                    }
+                    return data;
+                });
+            }).then(function (data) {
+                savedHtml = html;
+                savedTitle = title;
+                // Первое сохранение нового текста: дальше обновляем его, а не создаём копии.
+                if (data.update_url && data.id) {
+                    form.action = data.update_url;
+                    var idInput = form.querySelector('[data-he-description-id]');
+                    if (!idInput) {
+                        idInput = document.createElement('input');
+                        idInput.type = 'hidden';
+                        idInput.name = 'description_id';
+                        idInput.setAttribute('data-he-description-id', '');
+                        form.appendChild(idInput);
+                    }
+                    idInput.value = data.id;
+                    if (data.edit_url && window.history && window.history.replaceState) {
+                        window.history.replaceState(null, '', data.edit_url);
                     }
                 }
-                if ($textarea && $textarea.length) {
-                    $textarea.val(html);
-                }
-                if (typeof editor.updateElement === 'function') {
-                    editor.updateElement();
-                }
+                setStatus(label('saved', 'Saved at') + ' ' + (data.saved_at || ''), 'success');
+            }).catch(function (error) {
+                setStatus(label('error', 'Not saved') + ': ' + (error.message || 'Error'), 'danger');
+            }).finally(function () {
+                saving = false;
+                refreshDirty();
             });
         }
+
+        function prepareNativeSubmit() {
+            var html = currentHtml();
+            if (typeof editor.updateElement === 'function') {
+                editor.updateElement();
+            }
+            if ($textarea && $textarea.length) {
+                $textarea.val(html);
+            }
+            leaving = true;
+        }
+
+        form.addEventListener('submit', function (event) {
+            var exit = event.submitter && event.submitter.hasAttribute('data-he-save-exit');
+            if (!ajaxEnabled || exit) {
+                prepareNativeSubmit();
+                return;
+            }
+            event.preventDefault();
+            saveInBackground();
+        });
+
+        // Кнопка «Сохранить» в тулбаре CKEditor делает form.submit() в обход submit-события.
+        editor.on('beforeCommandExec', function (evt) {
+            if (evt.data && evt.data.name === 'save') {
+                evt.cancel();
+                if (ajaxEnabled) {
+                    saveInBackground();
+                } else {
+                    prepareNativeSubmit();
+                    form.submit();
+                }
+            }
+        });
+
+        function isSaveShortcut(event) {
+            return (event.ctrlKey || event.metaKey) && !event.altKey && (event.key === 's' || event.key === 'S' || event.key === 'ы' || event.key === 'Ы' || event.keyCode === 83);
+        }
+
+        document.addEventListener('keydown', function (event) {
+            if (ajaxEnabled && isSaveShortcut(event)) {
+                event.preventDefault();
+                saveInBackground();
+            }
+        }, true);
+
+        // Внутри iframe визуального окна document-слушатель не видит нажатий — отдаём Ctrl/⌘+S самому CKEditor.
+        editor.on('instanceReady', function () {
+            if (window.CKEDITOR && editor.getCommand('save')) {
+                editor.setKeystroke(window.CKEDITOR.CTRL + 83, 'save');
+            }
+        });
+
+        window.addEventListener('beforeunload', function (event) {
+            if (!leaving && isDirty()) {
+                event.preventDefault();
+                event.returnValue = label('leave', '');
+                return event.returnValue;
+            }
+        });
     }
 
     function initPublicShare(root, editorApi) {

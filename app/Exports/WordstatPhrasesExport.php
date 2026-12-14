@@ -20,7 +20,7 @@ class WordstatPhrasesExport implements FromArray, WithHeadings
 
     public function headings(): array
     {
-        return ['Группа', 'Фраза', 'Частотность', 'Точная частотность', 'Источник'];
+        return ['Группа', 'Фраза', 'Частотность', 'Фразовая частотность', 'Источник'];
     }
 
     public function array(): array
@@ -36,7 +36,7 @@ class WordstatPhrasesExport implements FromArray, WithHeadings
             self::safe((string) ($groups[$p->group_id] ?? '')),
             self::safe($p->phrase),
             $p->freq,
-            $p->freq_exact,
+            $p->freq_phrase,
             $sources[$p->source] ?? $p->source,
         ])->all();
     }

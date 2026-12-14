@@ -483,12 +483,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('wordstat-keywords/{id}/runs/{runId}', 'WordstatKeywordsController@runStatus')->name('pages.wordstat-keywords.runs.show')->middleware('permission:Wordstat keywords')->where(['id' => '[0-9]+', 'runId' => '[0-9]+']);
     Route::post('wordstat-keywords/{id}/runs/{runId}/cancel', 'WordstatKeywordsController@cancelRun')->name('pages.wordstat-keywords.runs.cancel')->middleware('permission:Wordstat keywords')->where(['id' => '[0-9]+', 'runId' => '[0-9]+']);
     Route::get('wordstat-keywords/{id}/phrases', 'WordstatKeywordsController@phrases')->name('pages.wordstat-keywords.phrases')->middleware('permission:Wordstat keywords')->where('id', '[0-9]+');
+    Route::get('wordstat-keywords/{id}/phrases/copy', 'WordstatKeywordsController@copyPhrases')->name('pages.wordstat-keywords.phrases.copy')->middleware('permission:Wordstat keywords')->where('id', '[0-9]+');
     Route::post('wordstat-keywords/{id}/phrases/bulk', 'WordstatKeywordsController@bulkPhrases')->name('pages.wordstat-keywords.phrases.bulk')->middleware('permission:Wordstat keywords')->where('id', '[0-9]+');
     Route::get('wordstat-keywords/{id}/groups', 'WordstatKeywordsController@groups')->name('pages.wordstat-keywords.groups')->middleware('permission:Wordstat keywords')->where(['id' => '[0-9]+']);
     Route::post('wordstat-keywords/{id}/groups', 'WordstatKeywordsController@storeGroup')->name('pages.wordstat-keywords.groups.store')->middleware('permission:Wordstat keywords')->where(['id' => '[0-9]+']);
     Route::post('wordstat-keywords/{id}/groups/{groupId}', 'WordstatKeywordsController@updateGroup')->name('pages.wordstat-keywords.groups.update')->middleware('permission:Wordstat keywords')->where(['id' => '[0-9]+', 'groupId' => '[0-9]+']);
     Route::post('wordstat-keywords/{id}/groups/{groupId}/merge', 'WordstatKeywordsController@mergeGroup')->name('pages.wordstat-keywords.groups.merge')->middleware('permission:Wordstat keywords')->where(['id' => '[0-9]+', 'groupId' => '[0-9]+']);
     Route::post('wordstat-keywords/{id}/groups/{groupId}/delete', 'WordstatKeywordsController@destroyGroup')->name('pages.wordstat-keywords.groups.destroy')->middleware('permission:Wordstat keywords')->where(['id' => '[0-9]+', 'groupId' => '[0-9]+']);
+    Route::post('wordstat-keywords/{id}/clear', 'WordstatKeywordsController@clear')->name('pages.wordstat-keywords.clear')->middleware('permission:Wordstat keywords')->where('id', '[0-9]+');
     Route::get('wordstat-keywords/{id}/export', 'WordstatKeywordsController@export')->name('pages.wordstat-keywords.export')->middleware('permission:Wordstat keywords')->where('id', '[0-9]+');
 
     Route::get('domain-records', 'DomainRecordsController@index')->name('pages.domain-records')->middleware('permission:Domain records');
@@ -575,7 +577,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('edit-project/{id}', 'TextEditorController@editProjectView')->name('edit.project');
     Route::post('edit-project', 'TextEditorController@editProject')->name('save.edit.project');
     Route::post('save-project', 'TextEditorController@storeProject')->name('store.project');
-    Route::get('project/delete{id}', 'TextEditorController@destroyProject')->name('delete.project');
+    Route::delete('project/delete/{id}', 'TextEditorController@destroyProject')->name('delete.project');
 
     Route::get('edit-description/{id}', 'TextEditorController@editDescriptionView')->name('edit.description');
     Route::post('edit-description', 'TextEditorController@editDescription')->name('save.edit.description');

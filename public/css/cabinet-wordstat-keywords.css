@@ -23,6 +23,8 @@
 .cabinet-wsk-page .cabinet-wsk-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; }
 .cabinet-wsk-page .cabinet-wsk-groups { border-right: 1px solid #e5e7eb; padding-right: 12px; max-height: 70vh; overflow: auto; }
 .cabinet-wsk-page .cabinet-wsk-groups__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; }
+.cabinet-wsk-page .cabinet-wsk-groups__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cabinet-wsk-page .cabinet-wsk-groups__actions .btn { flex: 1 1 auto; }
 .cabinet-wsk-page .cabinet-wsk-group { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; }
 .cabinet-wsk-page .cabinet-wsk-group:hover { background: #f3f4f6; }
 .cabinet-wsk-page .cabinet-wsk-group.is-active { background: #eef2ff; }
@@ -38,6 +40,7 @@
 
 .cabinet-wsk-page .cabinet-wsk-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .cabinet-wsk-page .cabinet-wsk-toolbar__search { max-width: 260px; }
+.cabinet-wsk-page .cabinet-wsk-toolbar__actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .cabinet-wsk-page .cabinet-wsk-toolbar__group { width: 220px; }
 .cabinet-wsk-page .cabinet-wsk-table__scroll { max-height: 70vh; overflow: auto; }
 .cabinet-wsk-page .cabinet-wsk-table__scroll thead th { position: sticky; top: 0; z-index: 1; background: #fff; }
@@ -57,6 +60,7 @@
 .cabinet-wsk-page .cabinet-wsk-option { margin-bottom: 14px; }
 .cabinet-wsk-page .cabinet-wsk-option:last-child { margin-bottom: 0; }
 .cabinet-wsk-page .cabinet-wsk-option .form-text { margin-top: 2px; }
+.cabinet-wsk-page .cabinet-wsk-option .form-check + .form-text { margin-bottom: 0; }
 .cabinet-wsk-page .cabinet-wsk-advanced > summary { cursor: pointer; font-weight: 600; color: #374151; font-size: 14px; }
 .cabinet-wsk-page .cabinet-wsk-group--all { border-bottom: 1px solid #e5e7eb; border-radius: 6px 6px 0 0; margin-bottom: 4px; }
 .cabinet-wsk-page .cabinet-wsk-group .form-check-input { flex: 0 0 auto; cursor: pointer; }

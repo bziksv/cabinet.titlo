@@ -56,6 +56,22 @@ class WordstatEditingTest extends TestCase
         $list = $this->actingAs($user)->getJson(route('pages.wordstat-keywords.phrases', $project->id) . '?group_id=' . $a->id);
         $list->assertOk();
         $this->assertSame(['окна пвх'], array_column($list->json('phrases'), 'phrase'));
+
+        $copyActive = $this->actingAs($user)->getJson(route('pages.wordstat-keywords.phrases.copy', $project->id) . '?group_id=' . $a->id . '&sort=phrase&dir=asc');
+        $copyActive->assertOk()->assertJson(['ok' => true, 'count' => 1, 'text' => 'окна пвх']);
+
+        $copyFreq = $this->actingAs($user)->getJson(route('pages.wordstat-keywords.phrases.copy', $project->id) . '?group_id=' . $a->id . '&mode=freq&sort=phrase&dir=asc');
+        $copyFreq->assertOk()->assertJson(['ok' => true, 'count' => 1, 'text' => "Фраза\tЧастота в Wordstat\nокна пвх\t300"]);
+
+        $copyAll = $this->actingAs($user)->getJson(route('pages.wordstat-keywords.phrases.copy', $project->id) . '?group_id=' . $a->id . '&mode=all&sort=phrase&dir=asc');
+        $copyAll->assertOk()->assertJson([
+            'ok' => true,
+            'count' => 1,
+            'text' => "Группа\tФраза\tЧастота в Wordstat\tФразовая частота\tОткуда\nА\tокна пвх\t300\t\tЗапрос с вашей фразой",
+        ]);
+
+        $copyMinus = $this->actingAs($user)->getJson(route('pages.wordstat-keywords.phrases.copy', $project->id) . '?group_id=' . $a->id . '&status=minus');
+        $copyMinus->assertOk()->assertJson(['ok' => true, 'count' => 1, 'text' => 'окна']);
     }
 
     public function testRenameGroupRejectsDuplicateName(): void
@@ -91,6 +107,21 @@ class WordstatEditingTest extends TestCase
 
         $this->actingAs($user)->postJson(route('pages.wordstat-keywords.groups.destroy', [$project->id, $b->id]))->assertOk();
         $this->assertSame(0, WordstatPhrase::query()->where('group_id', $b->id)->count());
+    }
+
+    public function testClearRemovesAllGroupsAndPhrases(): void
+    {
+        $user = $this->user();
+        [$project, $a, $b, $p1, $p2] = $this->seedProject($user);
+        WordstatPhrase::query()->whereKey($p1->id)->update(['status' => 'minus']);
+
+        $res = $this->actingAs($user)->postJson(route('pages.wordstat-keywords.clear', $project->id));
+        $res->assertOk()->assertJson(['ok' => true, 'groups' => 2, 'phrases' => 2]);
+        $this->assertSame(0, WordstatGroup::query()->where('project_id', $project->id)->count());
+        $this->assertSame(0, WordstatPhrase::query()->where('project_id', $project->id)->count());
+
+        $empty = $this->actingAs($user)->postJson(route('pages.wordstat-keywords.clear', $project->id));
+        $empty->assertOk()->assertJson(['ok' => true, 'groups' => 0, 'phrases' => 0]);
     }
 
     public function testPresetCrudAndOwnership(): void

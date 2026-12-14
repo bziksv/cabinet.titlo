@@ -72,8 +72,16 @@ class WordstatControllerTest extends TestCase
         $user = $this->user();
         $project = WordstatProject::query()->create(['user_id' => $user->id, 'domain' => 'example.ru', 'region_ids' => [213]]);
         $group = \App\Wordstat\WordstatGroup::query()->create(['project_id' => $project->id, 'name' => 'Окна']);
+        \App\Wordstat\WordstatPhrase::query()->create([
+            'project_id' => $project->id, 'group_id' => $group->id, 'phrase' => 'окна', 'phrase_key' => 'окна',
+            'freq' => 10, 'source' => 'manual', 'status' => \App\Wordstat\WordstatPhrase::STATUS_ACTIVE,
+        ]);
+        \App\Wordstat\WordstatPhrase::query()->create([
+            'project_id' => $project->id, 'group_id' => $group->id, 'phrase' => 'окна бесплатно', 'phrase_key' => 'окна бесплатно',
+            'freq' => 5, 'source' => 'left', 'status' => \App\Wordstat\WordstatPhrase::STATUS_MINUS,
+        ]);
         $this->actingAs($user)->getJson(route('pages.wordstat-keywords.groups', $project->id))
-            ->assertOk()->assertJson(['ok' => true, 'groups' => [['id' => $group->id, 'name' => 'Окна', 'count' => 0]]]);
+            ->assertOk()->assertJson(['ok' => true, 'groups' => [['id' => $group->id, 'name' => 'Окна', 'count' => 1, 'minus_count' => 1]]]);
 
         $run = \App\Wordstat\WordstatRun::query()->create([
             'project_id' => $project->id, 'user_id' => $user->id, 'settings' => [], 'status' => 'failed',

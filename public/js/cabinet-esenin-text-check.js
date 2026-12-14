@@ -1267,7 +1267,8 @@
     function writeCodeMirrorValue(cm, fallbackEl, html) {
         html = html || '';
         if (cm) {
-            if (cm.getValue() === html) {
+            // Нормализованный CKEditor HTML нельзя писать в код, пока там печатают.
+            if (cm.getValue() === html || cm.hasFocus()) {
                 return;
             }
             var scrollInfo = cm.getScrollInfo();
@@ -1501,7 +1502,7 @@
             indentWithTabs: false,
             matchBrackets: true,
             autoCloseBrackets: true,
-            autoCloseTags: true,
+            autoCloseTags: false,
             matchTags: { bothTags: true },
             foldGutter: true,
             gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter'],

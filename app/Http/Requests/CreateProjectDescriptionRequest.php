@@ -20,6 +20,7 @@ class CreateProjectDescriptionRequest extends FormRequest
         return [
             'project_id' => 'required',
             'description' => 'required|min:10|max:4294967295',
+            'title' => 'nullable|string|max:255',
         ];
     }
 

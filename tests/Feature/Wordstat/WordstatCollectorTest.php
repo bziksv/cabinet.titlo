@@ -96,6 +96,64 @@ class WordstatCollectorTest extends TestCase
         Queue::assertPushed(CollectWordstatSeed::class, 1);
     }
 
+    public function testFreqOnlyKeepsSeedFrequencyWithoutRelatedPhrases(): void
+    {
+        $collector = $this->collector([
+            'окна' => json_encode([
+                'totalCount' => '1000',
+                'results' => [['phrase' => 'окна', 'count' => '1000'], ['phrase' => 'окна пвх', 'count' => '300']],
+                'associations' => [['phrase' => 'стеклопакеты', 'count' => '200']],
+            ]),
+        ]);
+        $project = $this->project();
+        $run = $collector->createRun($project, 999001, [['group' => 'Окна', 'phrase' => 'окна']], [
+            'freq_only' => true,
+            'depth' => 2,
+            'columns' => ['left', 'right'],
+        ]);
+
+        $collector->collectSeed($run->seeds()->first());
+
+        $phrases = WordstatPhrase::query()->where('project_id', $project->id)->get();
+        $this->assertCount(1, $phrases);
+        $this->assertSame('окна', $phrases[0]->phrase);
+        $this->assertSame(1000, (int) $phrases[0]->freq);
+        $this->assertSame(0, (int) $run->seeds()->where('depth', 1)->count());
+        $this->assertTrue((bool) $run->fresh()->settings['freq_only']);
+        $this->assertSame(0, (int) $run->fresh()->settings['depth']);
+    }
+
+    public function testPhraseFreqUsesQuotedQueryAndExtraRequest(): void
+    {
+        $queries = [];
+        $client = new WordstatClient('https://api.test/', 'u', 'k', function (string $url) use (&$queries) {
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+            $queries[] = $q['query'];
+            if ($q['query'] === '"окна"') {
+                return '{"totalCount":"120","results":[],"associations":[]}';
+            }
+
+            return '{"totalCount":"1000","results":[{"phrase":"окна пвх","count":"300"}],"associations":[]}';
+        });
+        $collector = new WordstatCollector($client, false);
+        $project = $this->project();
+        $run = $collector->createRun($project, 999001, [['group' => 'Окна', 'phrase' => 'окна']], [
+            'phrase_freq' => true,
+            'columns' => ['left'],
+        ]);
+
+        $this->assertSame(2, (int) $run->requests_estimated);
+        $collector->collectSeed($run->seeds()->first());
+
+        $phrase = WordstatPhrase::query()->where('project_id', $project->id)->where('phrase', 'окна')->first();
+        $this->assertSame(['окна', '"окна"'], $queries);
+        $this->assertSame(1000, (int) $phrase->freq);
+        $this->assertSame(120, (int) $phrase->freq_phrase);
+        $this->assertNull(WordstatPhrase::query()->where('project_id', $project->id)->where('phrase', 'окна пвх')->value('freq_phrase'));
+        $this->assertSame(2, (int) $run->fresh()->requests_used);
+        $this->assertSame(2, \DB::table('wordstat_request_log')->where('run_id', $run->id)->count());
+    }
+
     public function testCancelledRunSkipsSeeds(): void
     {
         $collector = $this->collector([]);

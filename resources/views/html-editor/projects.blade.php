@@ -148,7 +148,7 @@
                                         <thead class="table-light">
                                             <tr>
                                                 <th scope="col" class="cabinet-he-col-num">#</th>
-                                                <th scope="col">{{ __('Text preview') }}</th>
+                                                <th scope="col">{{ __('Title and beginning of text') }}</th>
                                                 <th scope="col" class="cabinet-he-col-chars text-end">{{ __('Characters') }}</th>
                                                 <th scope="col" class="cabinet-he-col-actions text-end">{{ __('Actions') }}</th>
                                             </tr>
@@ -159,13 +159,21 @@
                                                     $plain = trim(preg_replace('/\s+/u', ' ', strip_tags($description->description)));
                                                     $excerpt = $plain !== '' ? \Illuminate\Support\Str::limit($plain, 90) : __('Empty text');
                                                     $chars = mb_strlen($plain);
+                                                    $textTitle = trim((string) $description->title);
                                                 @endphp
-                                                <tr data-he-text-row data-he-text-project="{{ $project->id }}" data-he-text-search="{{ mb_strtolower($plain . ' ' . $project->project_name . ' ' . ($project->short_description ?? '')) }}">
+                                                <tr data-he-text-row data-he-text-project="{{ $project->id }}" data-he-text-search="{{ mb_strtolower($textTitle . ' ' . $plain . ' ' . $project->project_name . ' ' . ($project->short_description ?? '')) }}">
                                                     <td class="text-muted tabular-nums">{{ $index + 1 }}</td>
                                                     <td>
-                                                        <a href="{{ route('edit.description', $description->id) }}" class="cabinet-he-text-link click_tracking" data-click="Edit description">
-                                                            {{ $excerpt }}
-                                                        </a>
+                                                        @if($textTitle !== '')
+                                                            <a href="{{ route('edit.description', $description->id) }}" class="cabinet-he-text-link cabinet-he-text-link--titled click_tracking" data-click="Edit description">
+                                                                {{ $textTitle }}
+                                                            </a>
+                                                            <div class="cabinet-he-text-excerpt small text-muted">{{ \Illuminate\Support\Str::limit($plain, 110) }}</div>
+                                                        @else
+                                                            <a href="{{ route('edit.description', $description->id) }}" class="cabinet-he-text-link click_tracking" data-click="Edit description">
+                                                                {{ $excerpt }}
+                                                            </a>
+                                                        @endif
                                                     </td>
                                                     <td class="text-end tabular-nums text-muted">{{ number_format($chars, 0, ',', ' ') }}</td>
                                                     <td class="text-end text-nowrap">
@@ -200,7 +208,11 @@
                                         <p class="text-muted small mb-0">{{ __('All texts in this project will be deleted.') }}</p>
                                     </div>
                                     <div class="modal-footer">
-                                        <a href="{{ route('delete.project', $project->id) }}" class="btn btn-danger">{{ __('Delete a project') }}</a>
+                                        <form action="{{ route('delete.project', $project->id) }}" method="POST" class="d-inline">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-danger">{{ __('Delete a project') }}</button>
+                                        </form>
                                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
                                     </div>
                                 </div>

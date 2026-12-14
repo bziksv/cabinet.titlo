@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'version' => '1.5.6',
+    'version' => '1.6.2',
 
     'limits' => [
         'max_projects' => 20,

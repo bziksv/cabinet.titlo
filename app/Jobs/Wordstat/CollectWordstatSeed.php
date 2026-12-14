@@ -18,7 +18,7 @@ class CollectWordstatSeed implements ShouldQueue
     private const TEMPORARY_ERROR = 'Сбор фразы прервался, попробуйте позже';
 
     public $tries = 5;
-    public $timeout = 180;
+    public $timeout = 600;
     private int $seedId;
 
     public function __construct(int $seedId)

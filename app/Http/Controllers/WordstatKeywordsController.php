@@ -191,7 +191,7 @@ class WordstatKeywordsController extends Controller
     {
         $project = $this->project($id);
         $groups = $this->groupsWithCounts($project->id)
-            ->map(fn ($g) => ['id' => (int) $g->id, 'name' => $g->name, 'count' => (int) $g->phrases_count])->values();
+            ->map(fn ($g) => $this->groupPayload($g))->values();
 
         return response()->json(['ok' => true, 'groups' => $groups]);
     }
@@ -199,46 +199,20 @@ class WordstatKeywordsController extends Controller
     public function phrases(Request $request, int $id): JsonResponse
     {
         $project = $this->project($id);
-        $status = in_array($request->query('status'), ['active', 'minus'], true) ? $request->query('status') : 'active';
-        $query = WordstatPhrase::query()
-            ->where('wordstat_phrases.project_id', $project->id)
-            ->where('wordstat_phrases.status', $status);
-
-        $groupIds = $this->requestedGroupIds($request);
-        if ($groupIds !== []) {
-            $query->whereIn('wordstat_phrases.group_id', $groupIds);
-        }
-
-        $search = trim((string) $request->query('q', ''));
-        if ($search !== '') {
-            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
-            $query->where('wordstat_phrases.phrase', 'like', '%' . $escaped . '%');
-        }
+        $query = $this->filteredPhrasesQuery($request, (int) $project->id);
+        $this->orderPhrasesQuery($query, $request);
 
         $total = (clone $query)->count();
         $perPage = max(1, min(500, (int) $request->query('per_page', 200)));
         $lastPage = max(1, (int) ceil($total / $perPage));
         $page = max(1, min($lastPage, (int) $request->query('page', 1)));
 
-        $sortKey = in_array($request->query('sort'), ['freq', 'phrase', 'group'], true) ? $request->query('sort') : 'freq';
-        $dir = $request->query('dir') === 'asc' ? 'asc' : 'desc';
-
-        if ($sortKey === 'phrase') {
-            $query->orderBy('wordstat_phrases.phrase', $dir)->orderBy('wordstat_phrases.id');
-        } elseif ($sortKey === 'group') {
-            $query->leftJoin('wordstat_groups', 'wordstat_groups.id', '=', 'wordstat_phrases.group_id')
-                ->orderBy('wordstat_groups.name', $dir)
-                ->orderByDesc('wordstat_phrases.freq')
-                ->orderBy('wordstat_phrases.id');
-        } else {
-            $query->orderBy('wordstat_phrases.freq', $dir)->orderBy('wordstat_phrases.id');
-        }
-
         $rows = $query->forPage($page, $perPage)
             ->get([
                 'wordstat_phrases.id',
                 'wordstat_phrases.phrase',
                 'wordstat_phrases.freq',
+                'wordstat_phrases.freq_phrase',
                 'wordstat_phrases.source',
                 'wordstat_phrases.depth',
                 'wordstat_phrases.group_id',
@@ -252,6 +226,72 @@ class WordstatKeywordsController extends Controller
             'page' => $page,
             'per_page' => $perPage,
             'last_page' => $lastPage,
+        ]);
+    }
+
+    public function copyPhrases(Request $request, int $id): JsonResponse
+    {
+        $project = $this->project($id);
+        $mode = in_array($request->query('mode'), ['phrases', 'freq', 'all'], true) ? $request->query('mode') : 'phrases';
+        $query = $this->filteredPhrasesQuery($request, (int) $project->id);
+        $this->orderPhrasesQuery($query, $request);
+        $rows = $query->get([
+            'wordstat_phrases.phrase',
+            'wordstat_phrases.freq',
+            'wordstat_phrases.freq_phrase',
+            'wordstat_phrases.freq_exact',
+            'wordstat_phrases.source',
+            'wordstat_phrases.depth',
+            'wordstat_phrases.group_id',
+        ]);
+        $groups = $mode === 'all'
+            ? WordstatGroup::query()->where('project_id', $project->id)->pluck('name', 'id')
+            : collect();
+        $sources = [
+            WordstatPhrase::SOURCE_LEFT => __('Запрос с вашей фразой'),
+            WordstatPhrase::SOURCE_RIGHT => __('Похожий запрос'),
+            WordstatPhrase::SOURCE_MANUAL => __('Ваша фраза'),
+        ];
+
+        $lines = [];
+        if ($mode === 'freq') {
+            $lines[] = __('Фраза') . "\t" . __('Частота в Wordstat');
+        } elseif ($mode === 'all') {
+            $lines[] = implode("\t", [
+                __('Группа'),
+                __('Фраза'),
+                __('Частота в Wordstat'),
+                __('Фразовая частота'),
+                __('Откуда'),
+            ]);
+        }
+
+        foreach ($rows as $row) {
+            $phrase = $this->copyCell((string) $row->phrase);
+            if ($mode === 'freq') {
+                $lines[] = $phrase . "\t" . (string) (int) $row->freq;
+            } elseif ($mode === 'all') {
+                $source = $sources[$row->source] ?? (string) $row->source;
+                if ((int) $row->depth > 0) {
+                    $source .= ' · ' . __('из расширения, круг') . ' ' . (int) $row->depth;
+                }
+                $lines[] = implode("\t", [
+                    $this->copyCell((string) ($groups[$row->group_id] ?? '')),
+                    $phrase,
+                    (string) (int) $row->freq,
+                    $row->freq_phrase === null ? '' : (string) (int) $row->freq_phrase,
+                    $this->copyCell($source),
+                ]);
+            } else {
+                $lines[] = $phrase;
+            }
+        }
+
+        return response()->json([
+            'ok' => true,
+            'count' => $rows->count(),
+            'mode' => $mode,
+            'text' => implode("\n", $lines),
         ]);
     }
 
@@ -350,6 +390,30 @@ class WordstatKeywordsController extends Controller
         $group->delete();
 
         return response()->json(['ok' => true, 'message' => __('Группа удалена')]);
+    }
+
+    public function clear(int $id): JsonResponse
+    {
+        $project = $this->project($id);
+        if ($this->hasActiveRun($project->id)) {
+            return $this->groupsLockedResponse();
+        }
+
+        $phrases = WordstatPhrase::query()->where('project_id', $project->id)->count();
+        $groups = WordstatGroup::query()->where('project_id', $project->id)->count();
+        if ($phrases === 0 && $groups === 0) {
+            return response()->json(['ok' => true, 'message' => __('Уже пусто'), 'phrases' => 0, 'groups' => 0]);
+        }
+
+        WordstatPhrase::query()->where('project_id', $project->id)->delete();
+        WordstatGroup::query()->where('project_id', $project->id)->delete();
+
+        return response()->json([
+            'ok' => true,
+            'message' => __('Проект очищен'),
+            'phrases' => $phrases,
+            'groups' => $groups,
+        ]);
     }
 
     public function export(Request $request, int $id)
@@ -469,6 +533,11 @@ class WordstatKeywordsController extends Controller
         return __('Сбор частотности временно недоступен, попробуйте позже');
     }
 
+    private function copyCell(string $value): string
+    {
+        return str_replace(["\t", "\r\n", "\n", "\r"], ' ', $value);
+    }
+
     private function requestedGroupIds(Request $request): array
     {
         $raw = (string) ($request->query('group_ids') ?? $request->query('group_id') ?? '');
@@ -477,11 +546,67 @@ class WordstatKeywordsController extends Controller
         return array_values(array_unique(array_slice($ids, 0, 500)));
     }
 
+    private function filteredPhrasesQuery(Request $request, int $projectId)
+    {
+        $status = in_array($request->query('status'), ['active', 'minus'], true) ? $request->query('status') : 'active';
+        $query = WordstatPhrase::query()
+            ->where('wordstat_phrases.project_id', $projectId)
+            ->where('wordstat_phrases.status', $status);
+
+        $groupIds = $this->requestedGroupIds($request);
+        if ($groupIds !== []) {
+            $query->whereIn('wordstat_phrases.group_id', $groupIds);
+        }
+
+        $search = trim((string) $request->query('q', ''));
+        if ($search !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $query->where('wordstat_phrases.phrase', 'like', '%' . $escaped . '%');
+        }
+
+        return $query;
+    }
+
+    private function orderPhrasesQuery($query, Request $request): void
+    {
+        $sortKey = in_array($request->query('sort'), ['freq', 'phrase_freq', 'phrase', 'group'], true) ? $request->query('sort') : 'freq';
+        $dir = $request->query('dir') === 'asc' ? 'asc' : 'desc';
+
+        if ($sortKey === 'phrase') {
+            $query->orderBy('wordstat_phrases.phrase', $dir)->orderBy('wordstat_phrases.id');
+        } elseif ($sortKey === 'group') {
+            $query->leftJoin('wordstat_groups', 'wordstat_groups.id', '=', 'wordstat_phrases.group_id')
+                ->orderBy('wordstat_groups.name', $dir)
+                ->orderByDesc('wordstat_phrases.freq')
+                ->orderBy('wordstat_phrases.id');
+        } elseif ($sortKey === 'phrase_freq') {
+            $query->orderBy('wordstat_phrases.freq_phrase', $dir)->orderBy('wordstat_phrases.id');
+        } else {
+            $query->orderBy('wordstat_phrases.freq', $dir)->orderBy('wordstat_phrases.id');
+        }
+    }
+
     private function groupsWithCounts(int $projectId)
     {
         return WordstatGroup::query()->where('project_id', $projectId)->orderBy('position')->orderBy('id')
-            ->withCount(['phrases' => fn ($q) => $q->where('status', WordstatPhrase::STATUS_ACTIVE)])
+            ->withCount([
+                'phrases as phrases_count' => fn ($q) => $q->where('status', WordstatPhrase::STATUS_ACTIVE),
+                'phrases as minus_count' => fn ($q) => $q->where('status', WordstatPhrase::STATUS_MINUS),
+            ])
             ->get();
+    }
+
+    /**
+     * @return array{id:int,name:string,count:int,minus_count:int}
+     */
+    private function groupPayload($group): array
+    {
+        return [
+            'id' => (int) $group->id,
+            'name' => $group->name,
+            'count' => (int) $group->phrases_count,
+            'minus_count' => (int) ($group->minus_count ?? 0),
+        ];
     }
 
     private function monthRequests(int $userId): int

@@ -120,7 +120,7 @@ class TextEditorController extends Controller
             return Redirect::back()->withInput();
         }
 
-        ProjectDescription::storeDescriptionProject($request->description, Project::createNewProject($request));
+        ProjectDescription::storeDescriptionProject($request->description, Project::createNewProject($request), $request->input('title'));
 
         flash()->overlay(__('Project was successfully created'), $request->project_name)->success();
 
@@ -134,7 +134,10 @@ class TextEditorController extends Controller
      */
     public function destroyProject(string $id): RedirectResponse
     {
-        Project::destroy($id);
+        Project::query()
+            ->where('user_id', Auth::id())
+            ->findOrFail($id)
+            ->delete();
 
         flash()->overlay(__('Project was successfully deleted'), ' ')
             ->success();
@@ -168,6 +171,9 @@ class TextEditorController extends Controller
     public function editDescription(EditProjectDescriptionRequest $request)
     {
         if (self::isDescriptionEmpty($request->description)) {
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => __('The text cannot be empty')], 422);
+            }
             flash()->overlay(__('The text cannot be empty'), ' ')
                 ->error();
 
@@ -181,11 +187,21 @@ class TextEditorController extends Controller
             ->select('project_description.*')
             ->firstOrFail();
         $description->description = $request->description;
+        $description->title = ProjectDescription::normalizeTitle($request->input('title'));
         $description->save();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'id' => (int) $description->id,
+                'saved_at' => now()->format('H:i'),
+            ]);
+        }
+
         flash()->overlay(__('Text was successfully change'), ' ')
             ->success();
 
-        return Redirect::route('HTML.editor');
+        return Redirect::route('HTML.editor', ['project' => $description->project_id]);
     }
 
     /**
@@ -194,7 +210,13 @@ class TextEditorController extends Controller
      */
     public function destroyDescription(string $id): RedirectResponse
     {
-        ProjectDescription::destroy($id);
+        $description = ProjectDescription::query()
+            ->join('projects', 'projects.id', '=', 'project_description.project_id')
+            ->where('projects.user_id', Auth::id())
+            ->where('project_description.id', $id)
+            ->select('project_description.id')
+            ->firstOrFail();
+        ProjectDescription::destroy($description->id);
         flash()->overlay(__('Text was successfully deleted'), ' ')
             ->success();
 
@@ -230,9 +252,12 @@ class TextEditorController extends Controller
      * @param CreateProjectDescriptionRequest $request
      * @return RedirectResponse
      */
-    public function createDescription(CreateProjectDescriptionRequest $request): RedirectResponse
+    public function createDescription(CreateProjectDescriptionRequest $request)
     {
         if (self::isDescriptionEmpty($request->description)) {
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'message' => __('The text cannot be empty')], 422);
+            }
             flash()->overlay(__('The text cannot be empty'), ' ')->error();
 
             return Redirect::back();
@@ -241,11 +266,26 @@ class TextEditorController extends Controller
         $project = Project::query()
             ->where('user_id', Auth::id())
             ->findOrFail($request->project_id);
-        self::saveDescription($request->description, $project->id);
+        $description = self::saveDescription($request->description, $project->id, $request->input('title'));
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'id' => (int) $description->id,
+                'saved_at' => now()->format('H:i'),
+                'edit_url' => route('edit.description', $description->id),
+                'update_url' => route('save.edit.description'),
+            ]);
+        }
+
         flash()->overlay(__('Text was saved successfully'), ' ')
             ->success();
 
-        return Redirect::back();
+        if ($request->boolean('exit')) {
+            return Redirect::route('HTML.editor', ['project' => $project->id]);
+        }
+
+        return Redirect::route('edit.description', $description->id);
     }
 
     /**
@@ -279,14 +319,17 @@ class TextEditorController extends Controller
      * @param $description
      * @param $id
      */
-    public static function saveDescription($description, $id)
+    public static function saveDescription($description, $id, $title = null): ProjectDescription
     {
         $projectDescription = new ProjectDescription([
+            'title' => ProjectDescription::normalizeTitle($title),
             'description' => $description,
             'project_id' => $id,
         ]);
 
         $projectDescription->save();
+
+        return $projectDescription;
     }
 
     /**

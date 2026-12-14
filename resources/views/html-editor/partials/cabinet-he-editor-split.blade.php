@@ -9,6 +9,11 @@
 <div class="cabinet-he-split-wrap mb-3" data-he-split-wrap>
     <div class="cabinet-he-split-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <span class="small text-secondary fw-semibold">{{ __('Editor layout') }}</span>
+        <div class="form-check form-switch mb-0 ms-auto cabinet-he-sync-toggle">
+            <input class="form-check-input" type="checkbox" role="switch" id="{{ $editorId }}-he-sync" data-he-sync-toggle checked>
+            <label class="form-check-label small" for="{{ $editorId }}-he-sync">{{ __('Sync panes') }}</label>
+            <span class="small text-muted d-none d-xl-inline ms-1">— {{ __('scroll together, click a word to find it in the other pane') }}</span>
+        </div>
         <div class="btn-group btn-group-sm cabinet-he-layout-toggle" role="group" aria-label="{{ __('Editor layout') }}">
             <button type="button"
                     class="btn btn-outline-secondary active"
@@ -23,6 +28,14 @@
                 <i class="bi bi-layout-text-window-reverse me-1" aria-hidden="true"></i>{{ __('Code below editor') }}
             </button>
         </div>
+        <button type="button"
+                class="btn btn-outline-secondary btn-sm cabinet-he-fullscreen-btn"
+                data-he-fullscreen
+                data-he-label-enter="{{ __('Full screen') }}"
+                data-he-label-exit="{{ __('Exit full screen') }}"
+                aria-pressed="false">
+            <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i><span data-he-fullscreen-label>{{ __('Full screen') }}</span>
+        </button>
     </div>
 
     <div class="cabinet-he-split row g-3 cabinet-he-split--side mb-0"

@@ -39,6 +39,7 @@
                 @error('short_description') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
             <p class="form-label fw-semibold mb-2">{{ __('First HTML text') }}</p>
+            @include('html-editor.partials.cabinet-he-text-title', ['titleValue' => old('title')])
             @include('html-editor.partials.cabinet-he-presets')
             @include('html-editor.partials.cabinet-he-editor-split', [
                 'fieldValue' => old('description', ''),

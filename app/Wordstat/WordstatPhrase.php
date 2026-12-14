@@ -17,10 +17,10 @@ class WordstatPhrase extends Model
 
     protected $table = 'wordstat_phrases';
     protected $fillable = [
-        'project_id', 'group_id', 'phrase', 'phrase_key', 'freq', 'freq_exact', 'source',
+        'project_id', 'group_id', 'phrase', 'phrase_key', 'freq', 'freq_phrase', 'freq_exact', 'source',
         'seed_phrase_id', 'depth', 'status', 'is_commercial', 'run_id',
     ];
-    protected $casts = ['freq' => 'int', 'freq_exact' => 'int', 'depth' => 'int', 'is_commercial' => 'bool'];
+    protected $casts = ['freq' => 'int', 'freq_phrase' => 'int', 'freq_exact' => 'int', 'depth' => 'int', 'is_commercial' => 'bool'];
 
     protected static function boot()
     {

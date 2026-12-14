@@ -19,6 +19,8 @@ class WordstatSettings
             'minus_words' => [],
             'stop_words' => [],
             'exact_freq' => false,
+            'freq_only' => false,
+            'phrase_freq' => false,
         ];
     }
 
@@ -40,17 +42,21 @@ class WordstatSettings
             $columns = array_values(array_unique(array_filter($raw['columns'], fn ($c) => in_array($c, self::COLUMNS, true))));
         }
 
+        $freqOnly = filter_var($raw['freq_only'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
         return [
             'region_ids' => $regions !== [] ? $regions : $d['region_ids'],
             'device' => in_array($device, self::DEVICES, true) ? $device : 'all',
             'columns' => $columns !== [] ? $columns : $d['columns'],
             'left_limit' => self::clampInt($raw['left_limit'] ?? $d['left_limit'], 1, 2000),
-            'depth' => self::clampInt($raw['depth'] ?? $d['depth'], 0, 2),
+            'depth' => $freqOnly ? 0 : self::clampInt($raw['depth'] ?? $d['depth'], 0, 2),
             'depth_left_limit' => self::clampInt($raw['depth_left_limit'] ?? $d['depth_left_limit'], 1, 200),
             'depth_max_seeds' => self::clampInt($raw['depth_max_seeds'] ?? $d['depth_max_seeds'], 0, 1000),
             'minus_words' => self::parseWordList($raw['minus_words'] ?? []),
             'stop_words' => self::parseWordList($raw['stop_words'] ?? []),
             'exact_freq' => filter_var($raw['exact_freq'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'freq_only' => $freqOnly,
+            'phrase_freq' => filter_var($raw['phrase_freq'] ?? false, FILTER_VALIDATE_BOOLEAN),
         ];
     }
 

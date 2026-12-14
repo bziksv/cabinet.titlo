@@ -24,6 +24,7 @@ class CreateProjectRequest extends FormRequest
         return [
             'project_name' => ['required', new UniqueProjectName()],
             'description' => 'required|min:10|max:4294967295',
+            'title' => 'nullable|string|max:255',
             'short_description' => 'max:100'
         ];
     }
