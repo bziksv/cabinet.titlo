@@ -1,26 +1,70 @@
 #!/usr/bin/env bash
-# Деплой cabinet.titlo.ru на s3 (155.212.171.103).
-# Включает git pull, composer, кэши и ОБЯЗАТЕЛЬНЫЙ перезапуск queue workers.
+# Деплой cabinet.titlo.ru на prod (185.23.82.233; SSH root только через Tailscale 100.83.114.26).
+# Включает push в remote titlo, git pull, composer, кэши и ОБЯЗАТЕЛЬНЫЙ перезапуск queue workers.
 set -euo pipefail
 
-SSH_HOST="${DEPLOY_SSH:-root@155.212.171.103}"
+SSH_HOST="${DEPLOY_SSH:-root@100.83.114.26}"
 BRANCH="${DEPLOY_BRANCH:-main}"
+# Сервер тянет из github.com/bziksv/cabinet.titlo; локальный origin может указывать на другой репозиторий.
+PUSH_REMOTE="${DEPLOY_REMOTE:-titlo}"
+PUSH_URL_PATTERN='bziksv/cabinet\.titlo(\.git)?$'
 
-echo "Deploy cabinet.titlo.ru → ${SSH_HOST} (branch ${BRANCH})"
+REMOTE_URL="$(git remote get-url "$PUSH_REMOTE" 2>/dev/null || true)"
+if ! printf '%s' "$REMOTE_URL" | grep -qE "$PUSH_URL_PATTERN"; then
+  echo "ОШИБКА: remote '${PUSH_REMOTE}' = '${REMOTE_URL:-нет}', ожидается github.com/bziksv/cabinet.titlo"
+  echo "Добавьте: git remote add titlo https://github.com/bziksv/cabinet.titlo.git"
+  exit 1
+fi
 
-ssh -o BatchMode=yes "$SSH_HOST" bash -s "$BRANCH" <<'REMOTE'
+if [ "${DEPLOY_SKIP_PUSH:-0}" != "1" ]; then
+  echo "git push ${PUSH_REMOTE} ${BRANCH}"
+  git push "$PUSH_REMOTE" "$BRANCH"
+fi
+
+LOCAL_SHA="$(git rev-parse "$BRANCH")"
+git fetch -q "$PUSH_REMOTE" "$BRANCH"
+REMOTE_SHA="$(git rev-parse "${PUSH_REMOTE}/${BRANCH}")"
+if [ "$LOCAL_SHA" != "$REMOTE_SHA" ]; then
+  echo "ОШИБКА: ${BRANCH} локально ${LOCAL_SHA:0:8}, в ${PUSH_REMOTE} ${REMOTE_SHA:0:8} — выкатывать нечего/не то"
+  exit 1
+fi
+
+echo "Deploy cabinet.titlo.ru → ${SSH_HOST} (branch ${BRANCH} @ ${LOCAL_SHA:0:8})"
+
+ssh -o BatchMode=yes "$SSH_HOST" bash -s "$BRANCH" "$LOCAL_SHA" <<'REMOTE'
 set -euo pipefail
 BRANCH="$1"
+EXPECTED_SHA="$2"
 APP=/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru
 PHP=/opt/php85/bin/php
 USER=cabinet_titl_usr
+COMPOSER="$(command -v composer || true)"
+if [ -z "$COMPOSER" ]; then
+  echo "ОШИБКА: composer не найден на сервере (ожидается /usr/local/bin/composer)"
+  exit 1
+fi
 
 cd "$APP"
+DIRTY="$(git status --porcelain --untracked-files=no)"
+if [ -n "$DIRTY" ]; then
+  echo "ОШИБКА: на сервере незакоммиченные правки в tracked-файлах — reset --hard их сотрёт:"
+  echo "$DIRTY"
+  echo "Перенесите их в репозиторий или сохраните (git diff > /root/…patch) и повторите."
+  exit 1
+fi
+
 git fetch origin
 git checkout "$BRANCH"
 git reset --hard "origin/${BRANCH}"
 
-COMPOSER_ALLOW_SUPERUSER=1 "$PHP" "$(which composer)" install --no-dev --optimize-autoloader --no-interaction --ignore-platform-reqs
+ACTUAL_SHA="$(git rev-parse HEAD)"
+if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+  echo "ОШИБКА: на сервере ${ACTUAL_SHA:0:8}, ожидался ${EXPECTED_SHA:0:8} — origin сервера не тот репозиторий?"
+  git remote -v
+  exit 1
+fi
+
+COMPOSER_ALLOW_SUPERUSER=1 "$PHP" "$COMPOSER" install --no-dev --optimize-autoloader --no-interaction --ignore-platform-reqs
 
 if git diff --name-only HEAD@{1} HEAD 2>/dev/null | grep -qE '^(package(-lock)?\.json|resources/(js|sass)/)'; then
   NODE_OPTIONS=--openssl-legacy-provider npm run production
@@ -58,7 +102,7 @@ SUPERVISOR_GROUPS=(
   cabinet-titlo-phrase-commerce
 )
 
-# Рестарт в фоне, отвязанно от SSH: relevance ждёт текущие задачи до 11 минут (stopwaitsecs=660),
+# Рестарт в фоне, отвязанно от SSH: relevance ждёт текущие задачи до 16 минут (stopwaitsecs=960),
 # а SSH-сессию сервер закрывает через 10 минут — синхронный restart обрывался и оставлял группу остановленной.
 RESTARTED=()
 for group in "${SUPERVISOR_GROUPS[@]}"; do

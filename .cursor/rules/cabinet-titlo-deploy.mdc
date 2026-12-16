@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Деплой cabinet.titlo.ru (prod)
 
-При **любом** выкате на prod (`155.212.171.103`, путь `/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru`) после `git pull` / `composer` / `config:cache` / `view:cache` **обязательно**:
+При **любом** выкате на prod (`185.23.82.233`, SSH root через Tailscale `root@100.83.114.26`; до 2026-12-16 был `155.212.171.103`; путь `/var/www/cabinet_titl_usr/data/www/cabinet.titlo.ru`) после `git pull` / `composer` / `config:cache` / `view:cache` **обязательно**:
 
 1. `sudo -u cabinet_titl_usr /opt/php85/bin/php artisan queue:restart`
 2. `supervisorctl restart` для **всех** групп `cabinet-titlo-*` (default, cluster-*, position, relevance, monitoring-*, competitor-analyse, ai-generation, site-audit, site-audit-aggregate)
@@ -14,6 +14,8 @@ alwaysApply: true
 
 **Не считать деплой завершённым**, пока не перезапущены воркеры и не проверен smoke (`curl -sI https://cabinet.titlo.ru/login`).
 
-**Стандартный способ:** `./scripts/deploy-titlo.sh` (делает всё, включая supervisor).
+**Стандартный способ:** `./scripts/deploy-titlo.sh` (push в remote `titlo`, pull, composer, кэши, supervisor).
+
+**Git:** прод тянет из `github.com/bziksv/cabinet.titlo` = локальный remote **`titlo`**. Не пушить выкатку в `origin` (это cabinet.datagon).
 
 **Док:** `titlo.ru/docs/cabinet-titlo-deploy.md` § «Обновление после git push».
