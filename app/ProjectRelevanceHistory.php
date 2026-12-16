@@ -53,28 +53,33 @@ class ProjectRelevanceHistory extends Model
         $points = 0;
         $position = 0;
 
-        $items = RelevanceHistory::where('project_relevance_history_id', '=', $main->id)
-            ->distinct(['main_link', 'phrase', 'region'])
-            ->get(['main_link', 'phrase', 'region']);
+        $model = new RelevanceHistory();
+        $connection = $model->getConnection();
+        $table = $connection->getTablePrefix() . $model->getTable();
+        $projectId = (int) $main->id;
 
-        foreach ($items as $item) {
-            $record = RelevanceHistory::where('main_link', '=', $item->main_link)
-                ->where('project_relevance_history_id', '=', $main->id)
-                ->where('phrase', '=', $item->phrase)
-                ->where('region', '=', $item->region)
-                ->where('calculate', '=', 1)
-                ->latest('last_check')
-                ->first();
+        // Один проход без longtext (sites/html по сотни KB): раньше был запрос на каждую
+        // пару link+phrase+region — у крупных проектов это тысячи select * и > timeout воркера.
+        $count = (int) $connection->selectOne(
+            "SELECT COUNT(*) AS c FROM (SELECT 1 FROM `{$table}` WHERE project_relevance_history_id = ? GROUP BY main_link, phrase, region) g",
+            [$projectId]
+        )->c;
 
-            usleep(500);
+        $latest = $connection->select(
+            "SELECT points, position FROM (
+                SELECT points, position,
+                    ROW_NUMBER() OVER (PARTITION BY main_link, phrase, region ORDER BY last_check DESC, id DESC) AS rn
+                FROM `{$table}`
+                WHERE project_relevance_history_id = ? AND calculate = 1
+            ) t WHERE rn = 1",
+            [$projectId]
+        );
 
-            if (isset($record)) {
-                $points += $record->points;
-                $position += $record->position == 0 ? 100 : $record->position;
-            }
+        foreach ($latest as $record) {
+            $points += $record->points;
+            $position += $record->position == 0 ? 100 : $record->position;
         }
 
-        $count = count($items);
         if ($count != 0) {
             $points = $points / $count;
             $position = $position / $count;

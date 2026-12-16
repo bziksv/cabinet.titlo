@@ -2851,9 +2851,9 @@ class Relevance
                     json_encode($this->sites)
                 );
 
-                ProjectRelevanceHistory::calculateInfo($main);
-
                 $this->saveHistoryResult($id);
+
+                ProjectRelevanceHistory::calculateInfo($main);
             }
         }
 
