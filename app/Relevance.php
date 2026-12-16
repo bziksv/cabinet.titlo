@@ -89,6 +89,12 @@ class Relevance
     /** @var array<string, int|float>|null */
     private $storedCompetitorCorpusZones = null;
 
+    /** @var array<string, string|null> */
+    private $morphyBaseCache = [];
+
+    /** @var Morphy|null */
+    private $morphyInstance = null;
+
     public function __construct($request, $userId, bool $queue = false)
     {
         $this->queue = $queue;
@@ -129,10 +135,14 @@ class Relevance
         $mainUrl = parse_url($this->params['main_page_link']);
         $host = isset($mainUrl['host']) ? Str::lower($mainUrl['host']) : '';
 
+        $fetched = TextAnalyzer::curlInitV2Many(array_map(function ($item) {
+            return Str::lower($item['item']);
+        }, $this->domains));
+
         foreach ($this->domains as $key => $item) {
             $domain = Str::lower($item['item']);
 
-            $result = TextAnalyzer::removeStylesAndScripts(TextAnalyzer::curlInitV2($domain));
+            $result = TextAnalyzer::removeStylesAndScripts($fetched[$domain]['html'] ?? '');
 
             $this->sites[$domain]['danger'] = $result == '' || $result == null;
             $this->sites[$domain]['html'] = $result;
@@ -2268,7 +2278,6 @@ class Relevance
     public function prepareTfCloud($text, array $documentFrequencyMap = []): array
     {
         $wordForms = $cloud = [];
-        $m = new Morphy();
         $documentCount = max(1, (int) $this->countNotIgnoredSites);
 
         $array = array_count_values(explode(' ', $text));
@@ -2294,16 +2303,24 @@ class Relevance
             ];
         }
 
+        // Попарное сравнение до 199×199 слов на каждое облако: лемму и признаки алфавита
+        // считаем один раз на слово, similar_text — только когда он влияет на условие.
+        $isCyrillic = $isLatin = $bases = [];
+        foreach ($cloud as $key => $item) {
+            $isCyrillic[$key] = (bool) preg_match("/[А-я]/", $item['text']);
+            $isLatin[$key] = (bool) preg_match("/[A-Za-z]/", $item['text']);
+            $bases[$key] = $this->morphyBaseCached((string) $item['text']);
+        }
+
         foreach ($cloud as $key1 => $item1) {
             $weight = 0;
             foreach ($cloud as $key2 => $item2) {
-                similar_text($item1['text'], $item2['text'], $percent);
-                if (
-                    preg_match("/[А-я]/", $item1['text']) &&
-                    $m->base($item1['text']) == $m->base($item2['text']) ||
-                    preg_match("/[A-Za-z]/", $item2['text']) &&
-                    $percent >= 82
-                ) {
+                $matched = $isCyrillic[$key1] && $bases[$key1] == $bases[$key2];
+                if (! $matched && $isLatin[$key2]) {
+                    similar_text($item1['text'], $item2['text'], $percent);
+                    $matched = $percent >= 82;
+                }
+                if ($matched) {
                     $weight += $item2['weight'];
                     unset($cloud[$key1]);
                     unset($cloud[$key2]);
@@ -2336,6 +2353,18 @@ class Relevance
         $dense['count'] = count($dense);
 
         return $dense;
+    }
+
+    private function morphyBaseCached(string $word): ?string
+    {
+        if (! array_key_exists($word, $this->morphyBaseCache)) {
+            if ($this->morphyInstance === null) {
+                $this->morphyInstance = new Morphy();
+            }
+            $this->morphyBaseCache[$word] = $this->morphyInstance->base($word);
+        }
+
+        return $this->morphyBaseCache[$word];
     }
 
     public function separateText($text): string

@@ -58,13 +58,9 @@ class TextAnalyzer extends Model
             return '';
         }
 
-        $refers = ['google.com', 'yandex.ru'];
-        $cookieFile = tempnam(sys_get_temp_dir(), 'titlo_cj_');
-        if ($cookieFile === false) {
-            $cookieFile = sys_get_temp_dir() . '/titlo_cj_' . uniqid('', true);
-        }
+        $cookieFile = self::createFetchCookieFile();
 
-        $verifySsl = function_exists('app') && app()->environment('production');
+        $verifySsl = self::fetchVerifiesSsl();
         $html = '';
         $maxHops = 3;
 
@@ -74,24 +70,7 @@ class TextAnalyzer extends Model
                 break;
             }
 
-            $curl = curl_init();
-            curl_setopt($curl, CURLOPT_COOKIEJAR, $cookieFile);
-            curl_setopt($curl, CURLOPT_COOKIEFILE, $cookieFile);
-            curl_setopt($curl, CURLOPT_COOKIE, 'beget=begetok; path=/; SameSite=Lax');
-            curl_setopt($curl, CURLOPT_URL, self::urlBypassingHtmlCache($url));
-            curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($curl, CURLOPT_FOLLOWLOCATION, false);
-            curl_setopt($curl, CURLOPT_HEADER, true);
-            curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, $verifySsl ? 2 : 0);
-            curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, $verifySsl);
-            curl_setopt($curl, CURLOPT_FAILONERROR, false);
-            curl_setopt($curl, CURLOPT_AUTOREFERER, true);
-            curl_setopt($curl, CURLOPT_ENCODING, '');
-            curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, 10);
-            curl_setopt($curl, CURLOPT_TIMEOUT, 20);
-            curl_setopt($curl, CURLOPT_REFERER, $refers[array_rand($refers)]);
-            curl_setopt($curl, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36');
-            curl_setopt($curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+            $curl = self::createFetchCurl($url, $cookieFile, $verifySsl);
 
             $raw = curl_exec($curl);
             $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
@@ -145,6 +124,55 @@ class TextAnalyzer extends Model
             return '';
         }
 
+        return self::normalizeFetchedEncoding($html);
+    }
+
+    protected static function createFetchCookieFile(): string
+    {
+        $cookieFile = tempnam(sys_get_temp_dir(), 'titlo_cj_');
+        if ($cookieFile === false) {
+            $cookieFile = sys_get_temp_dir() . '/titlo_cj_' . uniqid('', true);
+        }
+
+        return $cookieFile;
+    }
+
+    protected static function fetchVerifiesSsl(): bool
+    {
+        return function_exists('app') && app()->environment('production');
+    }
+
+    /**
+     * @return resource|\CurlHandle
+     */
+    protected static function createFetchCurl(string $url, string $cookieFile, bool $verifySsl)
+    {
+        $refers = ['google.com', 'yandex.ru'];
+
+        $curl = curl_init();
+        curl_setopt($curl, CURLOPT_COOKIEJAR, $cookieFile);
+        curl_setopt($curl, CURLOPT_COOKIEFILE, $cookieFile);
+        curl_setopt($curl, CURLOPT_COOKIE, 'beget=begetok; path=/; SameSite=Lax');
+        curl_setopt($curl, CURLOPT_URL, self::urlBypassingHtmlCache($url));
+        curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($curl, CURLOPT_FOLLOWLOCATION, false);
+        curl_setopt($curl, CURLOPT_HEADER, true);
+        curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, $verifySsl ? 2 : 0);
+        curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, $verifySsl);
+        curl_setopt($curl, CURLOPT_FAILONERROR, false);
+        curl_setopt($curl, CURLOPT_AUTOREFERER, true);
+        curl_setopt($curl, CURLOPT_ENCODING, '');
+        curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($curl, CURLOPT_TIMEOUT, 20);
+        curl_setopt($curl, CURLOPT_REFERER, $refers[array_rand($refers)]);
+        curl_setopt($curl, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36');
+        curl_setopt($curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+
+        return $curl;
+    }
+
+    protected static function normalizeFetchedEncoding(string $html): string
+    {
         if (preg_match('/<meta[^>]+charset=["\']?([\w-]+)["\']?/i', $html, $matches)) {
             $encoding = strtoupper($matches[1]);
         } else {
@@ -157,6 +185,155 @@ class TextAnalyzer extends Model
         }
 
         return $html;
+    }
+
+    /**
+     * Параллельная загрузка страниц (curl_multi) с той же логикой, что curlInitV2:
+     * ручные редиректы с SSRF-проверкой каждого hop, ретраи 5xx/пустого ответа.
+     * Таймаут не ретраим: мёртвый сайт иначе держит весь анализ 3×20 с.
+     *
+     * @param string[] $links
+     * @return array<string, array{html: string, error: string}> ключ — исходная ссылка
+     */
+    public static function curlInitV2Many(array $links, int $concurrency = 10): array
+    {
+        $results = [];
+        $pending = [];
+        foreach (array_values(array_unique(array_map('strval', $links))) as $link) {
+            $pending[] = ['link' => $link, 'url' => trim($link), 'hop' => 0, 'try' => 1, 'cookie' => null, 'notBefore' => 0.0];
+        }
+
+        $verifySsl = self::fetchVerifiesSsl();
+        $multi = curl_multi_init();
+        $active = [];
+        $maxHops = 3;
+
+        $finish = function (array $job, string $html, string $error) use (&$results) {
+            if ($job['cookie'] !== null) {
+                @unlink($job['cookie']);
+            }
+            if ($html === '' && $error === '') {
+                $error = 'fetch_empty_html';
+            }
+            $results[$job['link']] = [
+                'html' => $html !== '' ? self::normalizeFetchedEncoding($html) : '',
+                'error' => $html !== '' ? '' : $error,
+            ];
+        };
+
+        $retryOrFinish = function (array $job, string $error) use (&$pending, $finish) {
+            if ($job['try'] < 3 && $error !== 'fetch_timeout' && self::fetchErrorIsRetryable($error)) {
+                if ($job['cookie'] !== null) {
+                    @unlink($job['cookie']);
+                }
+                $pending[] = [
+                    'link' => $job['link'],
+                    'url' => trim($job['link']),
+                    'hop' => 0,
+                    'try' => $job['try'] + 1,
+                    'cookie' => null,
+                    'notBefore' => microtime(true) + 0.4,
+                ];
+
+                return;
+            }
+            $finish($job, '', $error);
+        };
+
+        while ($pending !== [] || $active !== []) {
+            $now = microtime(true);
+            foreach ($pending as $i => $job) {
+                if (count($active) >= $concurrency) {
+                    break;
+                }
+                if ($job['notBefore'] > $now) {
+                    continue;
+                }
+                unset($pending[$i]);
+
+                if ($job['url'] === '' || ! self::isSafePublicFetchUrl($job['url'])) {
+                    $finish($job, '', 'fetch_blocked');
+                    continue;
+                }
+                if ($job['cookie'] === null) {
+                    $job['cookie'] = self::createFetchCookieFile();
+                }
+                $curl = self::createFetchCurl($job['url'], $job['cookie'], $verifySsl);
+                curl_multi_add_handle($multi, $curl);
+                $active[self::curlHandleKey($curl)] = ['curl' => $curl, 'job' => $job];
+            }
+
+            if ($active === []) {
+                usleep(50000);
+                continue;
+            }
+
+            do {
+                $status = curl_multi_exec($multi, $running);
+            } while ($status === CURLM_CALL_MULTI_PERFORM);
+            if ($running) {
+                curl_multi_select($multi, 0.2);
+            }
+
+            while ($info = curl_multi_info_read($multi)) {
+                $curl = $info['handle'];
+                $id = self::curlHandleKey($curl);
+                $job = $active[$id]['job'];
+                unset($active[$id]);
+
+                $raw = curl_multi_getcontent($curl);
+                $httpStatus = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+                $errno = (int) $info['result'];
+                $headerSize = (int) curl_getinfo($curl, CURLINFO_HEADER_SIZE);
+                curl_multi_remove_handle($multi, $curl);
+                curl_close($curl);
+
+                if (! is_string($raw) || $raw === '') {
+                    $retryOrFinish($job, $errno === CURLE_OPERATION_TIMEDOUT ? 'fetch_timeout' : 'fetch_curl');
+                    continue;
+                }
+
+                $headerBlob = substr($raw, 0, $headerSize);
+                $body = (string) substr($raw, $headerSize);
+
+                if ($httpStatus >= 300 && $httpStatus < 400) {
+                    $next = $job['hop'] < $maxHops ? self::redirectLocationFromHeaders($headerBlob, $job['url']) : '';
+                    if ($next === '' || ! self::isSafePublicFetchUrl($next)) {
+                        $retryOrFinish($job, 'fetch_empty_html');
+                        continue;
+                    }
+                    $job['url'] = $next;
+                    $job['hop']++;
+                    $job['notBefore'] = 0.0;
+                    $pending[] = $job;
+                    continue;
+                }
+
+                if ($httpStatus >= 400) {
+                    $retryOrFinish($job, 'fetch_http_' . $httpStatus);
+                    continue;
+                }
+
+                if ($body === '') {
+                    $retryOrFinish($job, 'fetch_empty_html');
+                    continue;
+                }
+
+                $finish($job, $body, '');
+            }
+        }
+
+        curl_multi_close($multi);
+
+        return $results;
+    }
+
+    /**
+     * @param resource|\CurlHandle $curl
+     */
+    private static function curlHandleKey($curl): int
+    {
+        return is_object($curl) ? spl_object_id($curl) : (int) $curl;
     }
 
     /**
