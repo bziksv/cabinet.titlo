@@ -1,5 +1,13 @@
 {
     "######################## Auth page ###############################": "",
+    "Find in code": "Find in code",
+    "Fold all tags": "Fold all tags",
+    "Unfold all tags": "Unfold all tags",
+    "Fix indentation": "Fix indentation",
+    "Wrap long lines": "Wrap long lines",
+    "Smaller code font": "Smaller code font",
+    "Larger code font": "Larger code font",
+    "HTML code tools": "HTML code tools",
     "Site monitoring report period": "Period",
     "Site monitoring report by day": "Checks by day",
     "Site monitoring report no checks in period": "No checks in the selected period.",

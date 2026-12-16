@@ -57,11 +57,31 @@
         </div>
         <div class="cabinet-he-split-col cabinet-he-split-col--code col-12 col-lg-6 d-flex flex-column">
             <div class="cabinet-he-pane flex-grow-1">
-                <div class="cabinet-he-pane-head d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <span>{{ __('HTML code') }}</span>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-he-copy-html data-he-copied-label="{{ __('HTML copied') }}">
-                        <i class="bi bi-clipboard me-1" aria-hidden="true"></i>{{ __('Copy HTML') }}
-                    </button>
+                <div class="cabinet-he-pane-head">{{ __('HTML code') }}</div>
+                @php
+                    $heCodeTools = [
+                        [['undo', 'bi-arrow-counterclockwise', __('Undo'), 'Ctrl+Z'], ['redo', 'bi-arrow-clockwise', __('Redo'), 'Ctrl+Y']],
+                        [['find', 'bi-search', __('Find in code'), 'Ctrl+F'], ['replace', 'bi-arrow-left-right', __('Find and replace'), 'Shift+Ctrl+F'], ['jump', 'bi-list-ol', __('Go to line'), 'Alt+G']],
+                        [['foldAll', 'bi-arrows-collapse', __('Fold all tags'), ''], ['unfoldAll', 'bi-arrows-expand', __('Unfold all tags'), '']],
+                        [['indent', 'bi-text-indent-left', __('Fix indentation'), ''], ['wrap', 'bi-text-wrap', __('Wrap long lines'), ''], ['fontDown', 'bi-dash-lg', __('Smaller code font'), ''], ['fontUp', 'bi-plus-lg', __('Larger code font'), '']],
+                    ];
+                @endphp
+                <div class="cabinet-he-code-toolbar" data-he-code-toolbar role="toolbar" aria-label="{{ __('HTML code tools') }}">
+                    @foreach($heCodeTools as $group)
+                        <div class="cabinet-he-code-toolbar__group">
+                            @foreach($group as [$tool, $icon, $label, $hotkey])
+                                <button type="button" class="cabinet-he-code-tool" data-he-code-tool="{{ $tool }}" aria-label="{{ $label }}">
+                                    <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                                    <span class="cabinet-he-code-tool__tip" aria-hidden="true">{{ $label }}@if($hotkey !== '')<span class="cabinet-he-code-tool__kbd">{{ $hotkey }}</span>@endif</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    @endforeach
+                    <div class="cabinet-he-code-toolbar__group cabinet-he-code-toolbar__group--end">
+                        <button type="button" class="cabinet-he-code-tool cabinet-he-code-tool--text" data-he-copy-html data-he-copied-label="{{ __('HTML copied') }}">
+                            <i class="bi bi-clipboard me-1" aria-hidden="true"></i>{{ __('Copy HTML') }}
+                        </button>
+                    </div>
                 </div>
                 <div class="cabinet-he-pane-body d-flex flex-column">
                     <div class="cabinet-he-code-editor-wrap flex-grow-1" data-he-code-wrap>

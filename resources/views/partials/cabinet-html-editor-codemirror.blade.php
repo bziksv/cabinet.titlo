@@ -5,6 +5,7 @@
     <link rel="stylesheet" href="{{ asset('plugins/codemirror/codemirror.css') }}">
     <link rel="stylesheet" href="{{ asset('plugins/codemirror/theme/neo.css') }}">
     <link rel="stylesheet" href="{{ asset('plugins/codemirror/addon/fold/foldgutter.css') }}">
+    <link rel="stylesheet" href="{{ asset('plugins/codemirror/addon/dialog/dialog.css') }}">
 @endif
 @if($part === 'js' || $part === 'both')
     <script src="{{ asset('plugins/codemirror/codemirror.js') }}"></script>
@@ -23,4 +24,8 @@
     <script src="{{ asset('plugins/codemirror/addon/fold/indent-fold.js') }}"></script>
     <script src="{{ asset('plugins/codemirror/addon/selection/active-line.js') }}"></script>
     <script src="{{ asset('plugins/codemirror/addon/display/autorefresh.js') }}"></script>
+    <script src="{{ asset('plugins/codemirror/addon/dialog/dialog.js') }}"></script>
+    <script src="{{ asset('plugins/codemirror/addon/search/searchcursor.js') }}"></script>
+    <script src="{{ asset('plugins/codemirror/addon/search/search.js') }}"></script>
+    <script src="{{ asset('plugins/codemirror/addon/search/jump-to-line.js') }}"></script>
 @endif

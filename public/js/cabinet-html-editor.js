@@ -353,6 +353,109 @@
         }
     }
 
+    var CODE_MIRROR_PHRASES_RU = {
+        'Search:': 'Найти:',
+        '(Use /re/ syntax for regexp search)': '(/выражение/ — поиск регуляркой)',
+        'Replace:': 'Заменить:',
+        'Replace all:': 'Заменить все:',
+        'With:': 'На:',
+        'Replace?': 'Заменить?',
+        'Yes': 'Да',
+        'No': 'Нет',
+        'All': 'Все',
+        'Stop': 'Стоп',
+        'Jump to line:': 'Строка:',
+        '(Use line:column or scroll% syntax)': '(строка:столбец или процент%)',
+    };
+
+    var CODE_FONT_MIN = 11;
+    var CODE_FONT_MAX = 20;
+
+    function readStored(key) {
+        try {
+            return window.localStorage.getItem(key);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function writeStored(key, value) {
+        try {
+            window.localStorage.setItem(key, value);
+        } catch (e) {
+            // ignore
+        }
+    }
+
+    function initCodeToolbar(split, codeMirror) {
+        var toolbar = split.querySelector('[data-he-code-toolbar]');
+        if (!toolbar || !codeMirror) {
+            return;
+        }
+
+        var wrapper = codeMirror.getWrapperElement();
+        var wrapBtn = toolbar.querySelector('[data-he-code-tool="wrap"]');
+
+        function setWrap(on) {
+            codeMirror.setOption('lineWrapping', on);
+            if (wrapBtn) {
+                wrapBtn.classList.toggle('active', on);
+                wrapBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            }
+            writeStored('cabinet-he-code-wrap', on ? '1' : '0');
+        }
+
+        var baseFont = parseFloat(window.getComputedStyle(wrapper).fontSize) || 13;
+        var fontSize = parseInt(readStored('cabinet-he-code-font'), 10) || Math.round(baseFont);
+
+        function setFont(size) {
+            fontSize = Math.min(CODE_FONT_MAX, Math.max(CODE_FONT_MIN, size));
+            wrapper.style.fontSize = fontSize + 'px';
+            toolbar.querySelector('[data-he-code-tool="fontDown"]').disabled = fontSize <= CODE_FONT_MIN;
+            toolbar.querySelector('[data-he-code-tool="fontUp"]').disabled = fontSize >= CODE_FONT_MAX;
+            codeMirror.refresh();
+            writeStored('cabinet-he-code-font', String(fontSize));
+        }
+
+        function reindentAll() {
+            codeMirror.operation(function () {
+                for (var line = codeMirror.firstLine(); line <= codeMirror.lastLine(); line++) {
+                    codeMirror.indentLine(line, 'smart');
+                }
+            });
+        }
+
+        var actions = {
+            undo: function () { codeMirror.undo(); },
+            redo: function () { codeMirror.redo(); },
+            find: function () { codeMirror.execCommand('find'); },
+            replace: function () { codeMirror.execCommand('replace'); },
+            jump: function () { codeMirror.execCommand('jumpToLine'); },
+            foldAll: function () { codeMirror.execCommand('foldAll'); },
+            unfoldAll: function () { codeMirror.execCommand('unfoldAll'); },
+            indent: reindentAll,
+            wrap: function () { setWrap(!codeMirror.getOption('lineWrapping')); },
+            fontDown: function () { setFont(fontSize - 1); },
+            fontUp: function () { setFont(fontSize + 1); },
+        };
+
+        toolbar.addEventListener('click', function (event) {
+            var btn = event.target.closest('[data-he-code-tool]');
+            if (!btn || btn.disabled) {
+                return;
+            }
+            var action = actions[btn.getAttribute('data-he-code-tool')];
+            if (!action) {
+                return;
+            }
+            codeMirror.focus();
+            action();
+        });
+
+        setWrap(readStored('cabinet-he-code-wrap') !== '0');
+        setFont(fontSize);
+    }
+
     function initHtmlCodeMirror(textarea) {
         if (!textarea || typeof window.CodeMirror === 'undefined') {
             return null;
@@ -374,6 +477,7 @@
             gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter'],
             styleActiveLine: true,
             autoRefresh: true,
+            phrases: CODE_MIRROR_PHRASES_RU,
             extraKeys: {
                 Tab: function (cm) {
                     if (cm.somethingSelected()) {
@@ -406,10 +510,32 @@
             return (head ? head.offsetHeight : 0) + 2;
         }
 
+        var codeToolbar = codePane ? codePane.querySelector('[data-he-code-toolbar]') : null;
+
         function codeChrome() {
             var meta = codePane.querySelector('[data-he-html-meta]');
             // + вертикальный padding .cabinet-he-pane-body (0.75rem × 2)
-            return paneChrome(codePane) + (meta ? meta.offsetHeight + 8 : 0) + 24;
+            return paneChrome(codePane) + (codeToolbar ? codeToolbar.offsetHeight : 0)
+                + (meta ? meta.offsetHeight + 8 : 0) + 24;
+        }
+
+        // В «Рядом» первая строка кода должна стоять вровень с началом текста в CKEditor:
+        // панель кода тянется по высоте до низа тулбара CKEditor.
+        function alignCodeToolbar() {
+            if (!codeToolbar) {
+                return;
+            }
+            codeToolbar.style.minHeight = '';
+            var ckRoot = editor && editor.container ? editor.container.$ : null;
+            var ckContents = ckRoot ? ckRoot.querySelector('.cke_contents') : null;
+            if (currentMode === 'stacked' || !ckContents || !codeMirror) {
+                return;
+            }
+            var natural = codeToolbar.offsetHeight;
+            var diff = ckContents.getBoundingClientRect().top - codeMirror.getWrapperElement().getBoundingClientRect().top;
+            if (diff > 0) {
+                codeToolbar.style.minHeight = Math.round(natural + diff) + 'px';
+            }
         }
 
         // Код не растёт под длину HTML: в «Рядом» он ровно по высоте визуального окна
@@ -420,6 +546,7 @@
             }
             if (currentMode === 'stacked') {
                 codePane.style.height = '';
+                alignCodeToolbar();
                 codeMirror.setSize('100%', heights.stackedCode);
                 codeMirror.refresh();
                 return;
@@ -430,6 +557,7 @@
             }
             var target = Math.round(ckRoot.offsetHeight + paneChrome(visualPane));
             codePane.style.height = target + 'px';
+            alignCodeToolbar();
             codeMirror.setSize('100%', Math.max(120, target - codeChrome()));
             codeMirror.refresh();
         }
@@ -458,6 +586,7 @@
                         contents.setStyle('height', contentsHeight + 'px');
                     }
                 }
+                alignCodeToolbar();
                 if (codeMirror) {
                     codeMirror.setSize('100%', Math.max(120, codeHeight - codeChrome()));
                     codeMirror.refresh();
@@ -873,6 +1002,7 @@
         }
 
         var codeMirror = initHtmlCodeMirror(sourceEl);
+        initCodeToolbar(split, codeMirror);
 
         $textarea.ckeditor({
             language: lang,
