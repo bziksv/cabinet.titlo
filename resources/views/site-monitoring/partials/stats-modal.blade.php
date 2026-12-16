@@ -16,7 +16,15 @@
             </div>
             <div class="modal-footer border-top cabinet-sm-stats-modal__footer">
                 <div class="cabinet-sm-stats-actions w-100">
-                    <div class="mb-2">
+                    <div class="mb-2 d-flex flex-wrap gap-2 align-items-center">
+                        <label class="visually-hidden" for="cabinetSmStatsPdfPeriod">{{ __('Site monitoring report period label') }}</label>
+                        <select class="form-select form-select-sm w-auto"
+                                id="cabinetSmStatsPdfPeriod"
+                                aria-label="{{ __('Site monitoring report period label') }}">
+                            <option value="current_month" selected>{{ __('Site monitoring report period current month') }}</option>
+                            <option value="previous_month">{{ __('Site monitoring report period previous month') }}</option>
+                            <option value="last">{{ __('Site monitoring report period last') }}</option>
+                        </select>
                         <button type="button"
                                 class="btn btn-outline-danger btn-sm"
                                 id="cabinetSmStatsPdfBtn">

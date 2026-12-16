@@ -1,5 +1,13 @@
 {
     "######################## Auth page ###############################": "",
+    "Site monitoring report period": "Period",
+    "Site monitoring report by day": "Checks by day",
+    "Site monitoring report no checks in period": "No checks in the selected period.",
+    "Site monitoring report until period end": "until period end",
+    "Site monitoring report period label": "Report period",
+    "Site monitoring report period last": "Last 100 checks",
+    "Site monitoring report period current month": "Current month (from the 1st)",
+    "Site monitoring report period previous month": "Whole previous month",
     ":count due soon|:count due soon": ":count due soon|:count due soon",
     ":count overdue task|:count overdue tasks": ":count overdue task|:count overdue tasks",
     "Act": "Act",

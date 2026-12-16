@@ -3,6 +3,11 @@
     $summary = $report['summary'] ?? [];
     $incidents = $report['incidents'] ?? [];
     $timeline = $report['timeline'] ?? [];
+    $daily = $report['daily'] ?? [];
+    $period = $report['period'] ?? null;
+    $fmtInt = static function ($n) {
+        return number_format((int) $n, 0, '', ' ');
+    };
 @endphp
 <style>
     @page {
@@ -41,6 +46,9 @@
 <div class="sec">
     <div class="sec-h">{{ __('Site monitoring report') }}</div>
     <p class="sec-lead"><strong>{{ $project['name'] ?? '—' }}</strong><br>{{ $project['link'] ?? '' }}</p>
+    @if($period)
+        <p class="sec-lead">{{ __('Site monitoring report period') }}: <strong>{{ $period['from'] }} — {{ $period['to'] }}</strong></p>
+    @endif
     @if(!empty($meta['generated_at']))
         <p class="sec-lead">{{ __('Generated') }}: {{ $meta['generated_at'] }}</p>
     @endif
@@ -51,8 +59,8 @@
     <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:6pt 0;">
         <tr>
             @foreach([
-                [__('Site monitoring stats total checks'), $summary['total_checks'] ?? 0],
-                [__('Site monitoring stats failures'), $summary['failed_checks'] ?? 0],
+                [__('Site monitoring stats total checks'), $fmtInt($summary['total_checks'] ?? 0)],
+                [__('Site monitoring stats failures'), $fmtInt($summary['failed_checks'] ?? 0)],
                 [__('Site monitoring stats success rate'), $summary['success_rate'] !== null ? $summary['success_rate'] . '%' : '—'],
                 [__('Uptime'), $summary['uptime_percent'] !== null ? $summary['uptime_percent'] . '%' : '—'],
             ] as $kpi)
@@ -93,8 +101,10 @@
                 <td>
                     @if(!empty($inc['ongoing']))
                         {{ __('Ongoing') }}
+                    @elseif(!empty($inc['until_period_end']))
+                        {{ $fmtInt($inc['duration_minutes'] ?? 0) }} {{ __('min') }} ({{ __('Site monitoring report until period end') }})
                     @else
-                        {{ $inc['duration_minutes'] ?? '—' }} {{ __('min') }}
+                        {{ isset($inc['duration_minutes']) ? $fmtInt($inc['duration_minutes']) : '—' }} {{ __('min') }}
                     @endif
                 </td>
                 <td>{{ $inc['started_code'] ?? '—' }}</td>
@@ -106,7 +116,41 @@
 </div>
 @endif
 
-@if(count($timeline) > 0)
+@if($period)
+<div class="sec">
+    <div class="sec-h">{{ __('Site monitoring report by day') }}</div>
+    @if(count($daily) > 0)
+    <table class="tbl">
+        <thead>
+        <tr>
+            <th>{{ __('Date') }}</th>
+            <th>{{ __('Site monitoring stats total checks') }}</th>
+            <th>{{ __('Site monitoring stats failures') }}</th>
+            <th>{{ __('Site monitoring stats success rate') }}</th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach($daily as $i => $day)
+            <tr @if($i % 2) class="alt" @endif>
+                <td>{{ $day['date'] }}</td>
+                <td>{{ $fmtInt($day['total']) }}</td>
+                <td>
+                    @if($day['failed'] > 0)
+                        <span class="pill-bad">{{ $fmtInt($day['failed']) }}</span>
+                    @else
+                        0
+                    @endif
+                </td>
+                <td>{{ $day['success_rate'] !== null ? $day['success_rate'] . '%' : '—' }}</td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
+    @else
+    <p class="sec-lead">{{ __('Site monitoring report no checks in period') }}</p>
+    @endif
+</div>
+@elseif(count($timeline) > 0)
 <div class="sec">
     <div class="sec-h">{{ __('Site monitoring check history') }}</div>
     <p class="sec-lead">{{ __('Site monitoring report history limit', ['count' => count($timeline)]) }}</p>

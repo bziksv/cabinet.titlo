@@ -27,6 +27,8 @@ class SiteMonitoringPdfService
             'summary' => $report['summary'] ?? [],
             'incidents' => $report['incidents'] ?? [],
             'timeline' => $report['timeline'] ?? [],
+            'daily' => $report['daily'] ?? [],
+            'period' => $report['period'] ?? null,
         ], TextAnalyzerPdfBranding::viewData());
     }
 
@@ -65,7 +67,8 @@ class SiteMonitoringPdfService
             'cover_rev' => 'site-monitoring-2',
             'cover_kicker' => (string) __('Site monitoring report'),
             'cover_title' => (string) __('Monitored domains'),
-            'cover_lead' => (string) __('Site monitoring report cover lead'),
+            'cover_lead' => (string) __('Site monitoring report cover lead')
+                . (!empty($meta['period_label']) ? ' ' . __('Site monitoring report period') . ': ' . $meta['period_label'] . '.' : ''),
             'cover_footer' => (string) __('Site monitoring report'),
         ]);
         $coverImage = TextAnalyzerPdfBranding::coverPageImagePath($coverMeta, false, '');

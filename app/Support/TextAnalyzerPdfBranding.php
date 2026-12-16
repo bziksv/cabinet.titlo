@@ -83,6 +83,7 @@ class TextAnalyzerPdfBranding
             'cover_lead' => (string) ($meta['cover_lead'] ?? ''),
             'cover_footer' => (string) ($meta['cover_footer'] ?? ''),
             'logo_mtime' => is_file(self::logoIconPath()) ? filemtime(self::logoIconPath()) : 0,
+            'layout' => 2,
         ];
         $path = storage_path('app/mpdf-tmp/cover-' . md5(json_encode($payload)) . '.png');
         if (!is_dir(dirname($path))) {
@@ -1097,7 +1098,25 @@ class TextAnalyzerPdfBranding
 
         $boxY = $y + 8;
         // Дата короткая — узкая плашка; «Источник» шире и выше под 4–5 строк.
-        $leftW = (int) round($contentW * 0.28);
+        // Ширину плашки даты подгоняем под текст: «16.12.2026 21:52» жирным 24 не влезал в 28%.
+        $genLabel = mb_strtoupper((string) __('Generated at'));
+        $genSize = 24;
+        $leftPad = 18 + 22;
+        $leftMaxW = (int) round($contentW * 0.45);
+        $leftW = max(
+            (int) round($contentW * 0.28),
+            self::coverTextWidth($payload['generated'], $fontBold, $genSize) + $leftPad,
+            self::coverTextWidth($genLabel, $font, 16) + $leftPad
+        );
+        while ($leftW > $leftMaxW && $genSize > 16) {
+            $genSize--;
+            $leftW = max(
+                (int) round($contentW * 0.28),
+                self::coverTextWidth($payload['generated'], $fontBold, $genSize) + $leftPad,
+                self::coverTextWidth($genLabel, $font, 16) + $leftPad
+            );
+        }
+        $leftW = min($leftW, $leftMaxW);
         $gap = (int) round($contentW * 0.025);
         $rightW = $contentW - $leftW - $gap;
         $rightX = $padL + $leftW + $gap;
@@ -1119,8 +1138,8 @@ class TextAnalyzerPdfBranding
         imagefilledrectangle($im, $rightX, $boxY, $rightX + 8, $boxY + $boxH, $cBoxBorderGray);
 
         $labelY = $boxY + 28;
-        self::drawCoverText($im, $font, 16, $padL + 18, $labelY, $cMetaLabel, mb_strtoupper((string) __('Generated at')));
-        self::drawCoverText($im, $fontBold, 24, $padL + 18, $labelY + 34, $cMetaValue, $payload['generated']);
+        self::drawCoverText($im, $font, 16, $padL + 18, $labelY, $cMetaLabel, $genLabel);
+        self::drawCoverText($im, $fontBold, $genSize, $padL + 18, $labelY + 34, $cMetaValue, $payload['generated']);
         self::drawCoverText($im, $font, 16, $rightX + 18, $labelY, $cMetaLabel, mb_strtoupper((string) __('Source')));
         $srcY = $labelY + 34;
         foreach ($srcLines as $line) {

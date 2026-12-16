@@ -1085,6 +1085,7 @@
                     },
                     body: new URLSearchParams({
                         projectId: String(statsModalProjectId),
+                        period: String($('#cabinetSmStatsPdfPeriod').val() || 'current_month'),
                         _token: token,
                     }),
                 }).then(function (response) {

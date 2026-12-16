@@ -15,6 +15,7 @@ use App\Support\SiteMonitoringTiming;
 use Illuminate\Support\Str;
 use App\TariffSetting;
 use App\User;
+use Carbon\Carbon;
 use Exception;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Factory;
@@ -271,10 +272,33 @@ class MonitoringDomainController extends Controller
     public function exportPdf(Request $request)
     {
         $project = $this->findOwnedProject((int) $request->input('projectId'));
-        $report = SiteMonitoringProjectStats::buildForExport($project);
+        $period = (string) $request->input('period', 'last');
+        $now = Carbon::now();
+
+        if ($period === 'current_month') {
+            $from = $now->copy()->startOfMonth();
+            $to = $now->copy();
+        } elseif ($period === 'previous_month') {
+            $from = $now->copy()->subMonthNoOverflow()->startOfMonth();
+            $to = $from->copy()->endOfMonth();
+        } else {
+            $period = 'last';
+        }
+
+        if ($period === 'last') {
+            $report = SiteMonitoringProjectStats::buildForExport($project);
+            $periodSuffix = '';
+        } else {
+            $report = SiteMonitoringProjectStats::buildForPeriod($project, $from, $to);
+            $periodSuffix = '-' . $from->format('Y-m');
+        }
+
         $meta = $this->buildReportMeta($project);
+        if (isset($report['period'])) {
+            $meta['period_label'] = $report['period']['from'] . ' — ' . $report['period']['to'];
+        }
         $slug = Str::slug($project->project_name ?: 'project');
-        $fileName = 'site-monitoring-' . ($slug !== '' ? $slug : 'project') . '-' . date('Y-m-d-His') . '.pdf';
+        $fileName = 'site-monitoring-' . ($slug !== '' ? $slug : 'project') . $periodSuffix . '-' . date('Y-m-d-His') . '.pdf';
 
         return app(SiteMonitoringPdfService::class)->downloadResponse($report, $meta, $fileName);
     }
