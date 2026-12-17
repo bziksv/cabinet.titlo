@@ -62,6 +62,7 @@ class SiteAuditController extends Controller
         $projects = collect();
         $crawls = collect();
         $isHistoryPartial = (string) $request->input('partial') === 'history';
+        $projectsDomain = trim((string) $request->input('pdomain', ''));
 
         $checklistTeams = collect();
         $teamCandidates = collect();
@@ -134,13 +135,23 @@ class SiteAuditController extends Controller
                                 'pages_total', 'pages_fetched', 'finished_at', 'created_at',
                             ]);
                     }]);
+                if ($projectsDomain !== '') {
+                    $pLike = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $projectsDomain) . '%';
+                    $projectsQuery->where('domain', 'like', $pLike);
+                }
                 if (! $isDemo && SiteAuditProject::teamColumnReady()) {
                     $projectsQuery->with(['team:id,title', 'user']);
                 }
                 $projects = $projectsQuery
                     ->orderByDesc('id')
-                    ->limit(50)
-                    ->get();
+                    ->paginate(25, ['*'], 'projects_page')
+                    ->appends(array_filter([
+                        'pdomain' => $projectsDomain !== '' ? $projectsDomain : null,
+                        'domain' => $historyDomain !== '' ? $historyDomain : null,
+                        'page' => $request->input('page') ? (string) $request->input('page') : null,
+                        'sa_ui' => $request->input('sa_ui') ? (string) $request->input('sa_ui') : null,
+                    ]))
+                    ->fragment('sa-projects');
 
                 if ($isDemo) {
                     $schedules = collect();
@@ -223,6 +234,7 @@ class SiteAuditController extends Controller
             'teamRoleLabels' => $teamRoleLabels,
             'checklistLinksByProject' => $checklistLinksByProject,
             'manageableChecklists' => $manageableChecklists,
+            'projectsDomain' => $projectsDomain,
         ];
 
         // AJAX-поиск/пагинация истории — только блок #sa-history, без полной страницы.

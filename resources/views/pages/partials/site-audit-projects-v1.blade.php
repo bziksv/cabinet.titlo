@@ -1,15 +1,31 @@
 <section class="card border shadow-sm cabinet-sa-panel h-100" id="sa-projects" data-sa-tour="projects">
+                    @php
+                        $projectsTotal = method_exists($projects, 'total') ? (int) $projects->total() : $projects->count();
+                        $projectsDomainValue = (string) ($projectsDomain ?? '');
+                    @endphp
                     <div class="card-header py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                        <h2 class="h6 mb-0 fw-semibold">Ваши сайты</h2>
-                        <div class="small text-secondary" data-sa-pro>
-                            @if(isset($projectsLimit))
-                                проверок {{ (int) ($projectsUsed ?? 0) }} / {{ (int) $projectsLimit }}
-                            @endif
-                            · сайтов {{ $projects->count() }}
-                            @if(isset($schedulesLimit))
-                                · автоснятий {{ (int) ($schedulesUsed ?? 0) }} / {{ (int) $schedulesLimit }}
-                            @endif
+                        <div>
+                            <h2 class="h6 mb-0 fw-semibold">Ваши сайты</h2>
+                            <div class="small text-secondary" data-sa-pro>
+                                @if(isset($projectsLimit))
+                                    проверок {{ number_format((int) ($projectsUsed ?? 0), 0, '', ' ') }} / {{ number_format((int) $projectsLimit, 0, '', ' ') }}
+                                @endif
+                                · сайтов {{ number_format($projectsTotal, 0, '', ' ') }}
+                                @if(isset($schedulesLimit))
+                                    · автоснятий {{ number_format((int) ($schedulesUsed ?? 0), 0, '', ' ') }} / {{ number_format((int) $schedulesLimit, 0, '', ' ') }}
+                                @endif
+                                @if($projectsDomainValue !== '')
+                                    · «{{ $projectsDomainValue }}»
+                                @endif
+                            </div>
                         </div>
+                        <form method="GET" action="{{ route('pages.site-audit') }}#sa-projects" class="d-flex align-items-center gap-1">
+                            @if(request()->filled('domain'))
+                                <input type="hidden" name="domain" value="{{ request('domain') }}">
+                            @endif
+                            <input type="search" class="form-control form-control-sm" name="pdomain" value="{{ $projectsDomainValue }}" placeholder="Домен…" style="max-width:10rem" autocomplete="off">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Найти</button>
+                        </form>
                     </div>
                     @forelse($projects as $project)
                         @php
@@ -205,8 +221,17 @@
                     @empty
                         <div class="card-body">
                             <div class="alert alert-light border text-center py-4 mb-0 text-secondary">
-                                Проектов пока нет — запустите первую проверку.
+                                @if($projectsDomainValue !== '')
+                                    По запросу «{{ $projectsDomainValue }}» сайтов не найдено.
+                                @else
+                                    Проектов пока нет — запустите первую проверку.
+                                @endif
                             </div>
                         </div>
                     @endforelse
+                    @if(method_exists($projects, 'hasPages') && $projects->hasPages())
+                        <div class="card-footer py-2">
+                            {{ $projects->links('pagination::bootstrap-4') }}
+                        </div>
+                    @endif
                 </section>

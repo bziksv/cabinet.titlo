@@ -493,7 +493,35 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.45rem 0.65rem;
+}
+
+.cabinet-sa-sites__search {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cabinet-sa-sites__search .form-control {
+  width: 9.5rem;
+  min-width: 7rem;
+}
+
+.cabinet-sa-sites__pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.95rem;
+  border-top: 1px solid #e2e8f0;
+  background: #fafbfc;
+}
+
+.cabinet-sa-sites__pager .pagination {
+  margin-bottom: 0;
 }
 
 .cabinet-sa-sites__team-link {

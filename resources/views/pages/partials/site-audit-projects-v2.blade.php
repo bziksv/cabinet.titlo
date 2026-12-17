@@ -1,20 +1,49 @@
 <section class="cabinet-sa-sites" id="sa-projects" data-sa-tour="projects">
+    @php
+        $projectsTotal = method_exists($projects, 'total') ? (int) $projects->total() : $projects->count();
+        $projectsDomainValue = (string) ($projectsDomain ?? '');
+    @endphp
     <header class="cabinet-sa-sites__head">
         <div>
             <h2 class="cabinet-sa-sites__title">Ваши сайты</h2>
             <p class="cabinet-sa-sites__sub mb-0">
                 @if(isset($projectsLimit))
-                    проверок {{ (int) ($projectsUsed ?? 0) }}/{{ (int) $projectsLimit }}
-                    · сайтов {{ $projects->count() }}
+                    проверок {{ number_format((int) ($projectsUsed ?? 0), 0, '', ' ') }}/{{ number_format((int) $projectsLimit, 0, '', ' ') }}
+                    · сайтов {{ number_format($projectsTotal, 0, '', ' ') }}
                 @else
-                    сайтов {{ $projects->count() }}
+                    сайтов {{ number_format($projectsTotal, 0, '', ' ') }}
                 @endif
                 @if(isset($schedulesLimit))
-                    <span data-sa-pro>· авто {{ (int) ($schedulesUsed ?? 0) }}/{{ (int) $schedulesLimit }}</span>
+                    <span data-sa-pro>· авто {{ number_format((int) ($schedulesUsed ?? 0), 0, '', ' ') }}/{{ number_format((int) $schedulesLimit, 0, '', ' ') }}</span>
+                @endif
+                @if($projectsDomainValue !== '')
+                    · «{{ $projectsDomainValue }}»
                 @endif
             </p>
         </div>
         <div class="cabinet-sa-sites__head-actions" data-sa-pro>
+            <form method="GET" action="{{ route('pages.site-audit') }}#sa-projects" class="cabinet-sa-sites__search">
+                @if(request()->filled('domain'))
+                    <input type="hidden" name="domain" value="{{ request('domain') }}">
+                @endif
+                @if(request()->filled('sa_ui'))
+                    <input type="hidden" name="sa_ui" value="{{ request('sa_ui') }}">
+                @endif
+                <label class="visually-hidden" for="sa-projects-domain">Поиск сайта</label>
+                <input type="search"
+                       class="form-control form-control-sm"
+                       id="sa-projects-domain"
+                       name="pdomain"
+                       value="{{ $projectsDomainValue }}"
+                       placeholder="Домен…"
+                       autocomplete="off">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Найти</button>
+                @if($projectsDomainValue !== '')
+                    <a href="{{ route('pages.site-audit', array_filter(['domain' => request('domain'), 'sa_ui' => request('sa_ui')])) }}#sa-projects"
+                       class="btn btn-sm btn-link text-secondary px-1"
+                       aria-label="Сбросить поиск">×</a>
+                @endif
+            </form>
             @if(!empty($teamAccessReady))
                 <button type="button"
                         class="btn btn-sm btn-outline-primary"
@@ -360,8 +389,17 @@
         </article>
     @empty
         <div class="cabinet-sa-sites__empty">
-            Сайтов пока нет — запустите первую проверку слева.
+            @if($projectsDomainValue !== '')
+                По запросу «{{ $projectsDomainValue }}» сайтов не найдено.
+            @else
+                Сайтов пока нет — запустите первую проверку слева.
+            @endif
         </div>
     @endforelse
     </div>
+    @if(method_exists($projects, 'hasPages') && $projects->hasPages())
+        <div class="cabinet-sa-sites__pager">
+            <nav aria-label="Страницы списка сайтов">{{ $projects->links('pagination::bootstrap-4') }}</nav>
+        </div>
+    @endif
 </section>
