@@ -1808,9 +1808,6 @@ class SeoReportsController extends Controller
         // Явно домены проектов мониторинга (даже если HomeUserSites их отфильтровал).
         foreach (SeoReportBindings::monitoringOptionsForUser($userId) as $option) {
             $add((string) ($option['domain'] ?? ''));
-            if (! empty($option['name'])) {
-                $add((string) $option['name']);
-            }
         }
 
         natcasesort($out);

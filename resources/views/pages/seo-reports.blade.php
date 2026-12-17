@@ -644,6 +644,18 @@
                             if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(term)) {
                                 return null;
                             }
+                            // Уже есть в списке — не плодить второй пункт через tags.
+                            var exists = false;
+                            $select.find('option').each(function () {
+                                var v = normalizeDomainTerm($(this).val() || $(this).text());
+                                if (v === term) {
+                                    exists = true;
+                                    return false;
+                                }
+                            });
+                            if (exists) {
+                                return null;
+                            }
                             return { id: term, text: term, newTag: true };
                         };
                         opts.matcher = function (params, data) {
