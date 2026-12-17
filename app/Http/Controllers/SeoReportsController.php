@@ -277,49 +277,76 @@ class SeoReportsController extends Controller
             return $out;
         }
 
+        $meta = [];
         $ownerIds = [];
+        $teamIds = [];
         $domains = [];
-        $byKey = [];
         foreach ($projects as $project) {
             $pid = (int) $project->id;
             $ownerId = (int) $project->user_id;
+            $teamId = (int) ($project->team_id ?? 0);
             $domain = HomeUserSites::normalizeDomain((string) $project->domain);
             $out[$pid] = ['audit' => 'off', 'checklist' => 'off'];
-            if ($ownerId < 1 || $domain === '') {
+            if ($domain === '') {
                 continue;
             }
-            $ownerIds[$ownerId] = true;
+            $meta[$pid] = [
+                'owner_id' => $ownerId,
+                'team_id' => $teamId,
+                'domain' => $domain,
+            ];
             $domains[$domain] = true;
-            $byKey[$ownerId . '|' . $domain][] = $pid;
+            if ($ownerId > 0) {
+                $ownerIds[$ownerId] = true;
+            }
+            if ($teamId > 0) {
+                $teamIds[$teamId] = true;
+            }
         }
 
-        if ($ownerIds === [] || $domains === []) {
+        if ($domains === []) {
             return $out;
         }
 
-        $ownerIdList = array_map('intval', array_keys($ownerIds));
         $domainList = array_keys($domains);
+        $ownerIdList = array_map('intval', array_keys($ownerIds));
+        $teamIdList = array_map('intval', array_keys($teamIds));
 
         try {
             if (Schema::hasTable('site_audit_projects')) {
-                $auditRows = SiteAuditProject::query()
-                    ->whereIn('user_id', $ownerIdList)
+                $auditQuery = SiteAuditProject::query()
                     ->whereIn('domain', $domainList)
-                    ->get(['id', 'user_id', 'domain']);
-
-                $auditIdByKey = [];
-                foreach ($auditRows as $row) {
-                    $key = (int) $row->user_id . '|' . HomeUserSites::normalizeDomain((string) $row->domain);
-                    // Берём последний по id, если несколько.
-                    if (! isset($auditIdByKey[$key]) || (int) $row->id > $auditIdByKey[$key]) {
-                        $auditIdByKey[$key] = (int) $row->id;
+                    ->orderByDesc('id');
+                $auditQuery->where(function ($q) use ($ownerIdList, $teamIdList) {
+                    if ($ownerIdList !== []) {
+                        $q->whereIn('user_id', $ownerIdList);
                     }
+                    if ($teamIdList !== [] && SiteAuditProject::teamColumnReady()) {
+                        $q->orWhereIn('team_id', $teamIdList);
+                    }
+                    if ($ownerIdList === [] && ($teamIdList === [] || ! SiteAuditProject::teamColumnReady())) {
+                        $q->whereRaw('0 = 1');
+                    }
+                });
+                $auditCols = ['id', 'user_id', 'domain'];
+                if (SiteAuditProject::teamColumnReady()) {
+                    $auditCols[] = 'team_id';
+                }
+                $auditRows = $auditQuery->get($auditCols);
+
+                $auditsByDomain = [];
+                foreach ($auditRows as $row) {
+                    $d = HomeUserSites::normalizeDomain((string) $row->domain);
+                    $auditsByDomain[$d][] = $row;
                 }
 
+                $auditIds = $auditRows->pluck('id')->map(static function ($id) {
+                    return (int) $id;
+                })->all();
                 $scheduled = [];
-                if ($auditIdByKey !== [] && Schema::hasTable('site_audit_schedules')) {
+                if ($auditIds !== [] && Schema::hasTable('site_audit_schedules')) {
                     $scheduled = \App\SiteAuditSchedule::query()
-                        ->whereIn('project_id', array_values($auditIdByKey))
+                        ->whereIn('project_id', $auditIds)
                         ->where('enabled', true)
                         ->whereNotNull('next_run_at')
                         ->pluck('project_id')
@@ -330,23 +357,86 @@ class SeoReportsController extends Controller
                         ->all();
                 }
 
-                foreach ($auditIdByKey as $key => $auditId) {
-                    $state = isset($scheduled[$auditId]) ? 'on' : 'warn';
-                    foreach ($byKey[$key] ?? [] as $pid) {
-                        $out[$pid]['audit'] = $state;
+                foreach ($meta as $pid => $info) {
+                    $candidates = $auditsByDomain[$info['domain']] ?? [];
+                    if ($candidates === []) {
+                        continue;
                     }
+                    $picked = null;
+                    foreach ($candidates as $row) {
+                        if ($info['team_id'] > 0 && (int) ($row->team_id ?? 0) === $info['team_id']) {
+                            $picked = $row;
+                            break;
+                        }
+                    }
+                    if (! $picked) {
+                        foreach ($candidates as $row) {
+                            if ((int) $row->user_id === $info['owner_id']) {
+                                $picked = $row;
+                                break;
+                            }
+                        }
+                    }
+                    if (! $picked) {
+                        $picked = $candidates[0];
+                    }
+                    $out[$pid]['audit'] = isset($scheduled[(int) $picked->id]) ? 'on' : 'warn';
                 }
             }
 
             if (Schema::hasTable('seo_checklist_projects')) {
-                $checklistRows = SeoChecklistProject::query()
-                    ->whereIn('user_id', $ownerIdList)
+                $checklistQuery = SeoChecklistProject::query()
                     ->whereIn('domain', $domainList)
-                    ->get(['user_id', 'domain']);
+                    ->orderByDesc('id');
+                $checklistQuery->where(function ($q) use ($ownerIdList, $teamIdList) {
+                    if ($ownerIdList !== []) {
+                        $q->whereIn('user_id', $ownerIdList)
+                            ->orWhereIn('owner_user_id', $ownerIdList)
+                            ->orWhereIn('pm_user_id', $ownerIdList);
+                    }
+                    if ($teamIdList !== [] && \App\Support\SchemaMemo::hasColumn('seo_checklist_projects', 'team_id')) {
+                        $q->orWhereIn('team_id', $teamIdList);
+                    }
+                    if ($ownerIdList === [] && ($teamIdList === [] || ! \App\Support\SchemaMemo::hasColumn('seo_checklist_projects', 'team_id'))) {
+                        $q->whereRaw('0 = 1');
+                    }
+                });
+                $checklistCols = ['id', 'user_id', 'domain'];
+                if (\App\Support\SchemaMemo::hasColumn('seo_checklist_projects', 'team_id')) {
+                    $checklistCols[] = 'team_id';
+                }
+                $checklistRows = $checklistQuery->get($checklistCols);
 
+                $checklistsByDomain = [];
                 foreach ($checklistRows as $row) {
-                    $key = (int) $row->user_id . '|' . HomeUserSites::normalizeDomain((string) $row->domain);
-                    foreach ($byKey[$key] ?? [] as $pid) {
+                    $d = HomeUserSites::normalizeDomain((string) $row->domain);
+                    $checklistsByDomain[$d][] = $row;
+                }
+
+                foreach ($meta as $pid => $info) {
+                    $candidates = $checklistsByDomain[$info['domain']] ?? [];
+                    if ($candidates === []) {
+                        continue;
+                    }
+                    $picked = null;
+                    foreach ($candidates as $row) {
+                        if ($info['team_id'] > 0 && (int) ($row->team_id ?? 0) === $info['team_id']) {
+                            $picked = $row;
+                            break;
+                        }
+                    }
+                    if (! $picked) {
+                        foreach ($candidates as $row) {
+                            if ((int) $row->user_id === $info['owner_id']) {
+                                $picked = $row;
+                                break;
+                            }
+                        }
+                    }
+                    if (! $picked) {
+                        $picked = $candidates[0];
+                    }
+                    if ($picked) {
                         $out[$pid]['checklist'] = 'on';
                     }
                 }
