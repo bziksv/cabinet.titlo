@@ -12,6 +12,8 @@
     @endif
 
     @if(in_array('action', $buttons))
-        <a href="{{ route('monitoring.v2') }}" class="btn btn-success">{{ __('Monitoring v2 create finish btn') }}</a>
+        <a href="{{ route('monitoring.v2') }}"
+           class="btn btn-success cabinet-mon-create__btn-finish"
+           data-list-base="{{ route('monitoring.v2') }}">{{ __('Monitoring v2 create finish btn') }}</a>
     @endif
 </div>

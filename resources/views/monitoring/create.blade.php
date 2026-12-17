@@ -78,6 +78,7 @@
                     regions: @json(url('/monitoring/creator/regions')),
                     groups: @json(url('/monitoring/creator/groups')),
                     location: @json(url('/api/location')),
+                    list: @json(route('monitoring.v2')),
                 },
                 toastr: { preventDuplicates: true, timeOut: 4000 },
                 dtLang: {

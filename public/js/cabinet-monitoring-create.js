@@ -108,10 +108,24 @@
             window.hash.setHash({ id: [String(projectId)] });
         }
         updateStatusBanner();
+        updateFinishListLinks();
         if (projectId) {
             loadKeywordGroups();
             initDataTable(projectId);
         }
+    }
+
+    /** Список сортирует по TOP-10 — новый проект внизу; ведём с ?q= домена + refresh. */
+    function updateFinishListLinks() {
+        const base = (cfg.urls && cfg.urls.list) || '/monitoring-v2';
+        const q = String(
+            $('input[name="url"]').val() || $('input[name="name"]').val() || ''
+        ).trim();
+        let href = base + (base.indexOf('?') >= 0 ? '&' : '?') + 'refresh=1';
+        if (q) {
+            href += '&q=' + encodeURIComponent(q);
+        }
+        $('.cabinet-mon-create__btn-finish').attr('href', href);
     }
 
     function updateStatusBanner() {
@@ -1473,6 +1487,8 @@
         if (!getProjectId()) {
             loadKeywordGroups();
         }
+        updateFinishListLinks();
+        $(document).on('input change', 'input[name="name"], input[name="url"]', updateFinishListLinks);
     }
 
     $(init);

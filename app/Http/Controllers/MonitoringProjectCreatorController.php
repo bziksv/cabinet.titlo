@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Events\MonitoringProjectCreated;
 use App\Classes\Monitoring\MonitoringGoogleDepth;
 use App\Classes\Monitoring\MonitoringLocationLabel;
+use App\Classes\Monitoring\MonitoringProjectListSerializer;
 use App\Classes\Monitoring\ProjectFaviconService;
 use App\MonitoringKeywordPrice;
 use App\Support\MonitoringPositionsSchedule;
@@ -49,6 +50,8 @@ class MonitoringProjectCreatorController extends Controller
             return response()->json(['message' => __('Could not create project')], 422);
         }
 
+        MonitoringProjectListSerializer::forgetCacheForUser((int) $user->id);
+
         event(new MonitoringProjectCreated($user, $project));
 
         return response()->json(['id' => (int) $project->id]);
@@ -76,6 +79,8 @@ class MonitoringProjectCreatorController extends Controller
             'name' => trim((string) $request->input('name')),
             'url' => trim((string) $request->input('url')),
         ]);
+
+        MonitoringProjectListSerializer::forgetCacheForUser((int) $user->id);
 
         if ($oldUrl !== $project->url) {
             try {

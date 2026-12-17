@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "public/css/cabinet-site-audit.css"
+        ],
+        "createdAt": "2026-10-16T16:59:33.920Z",
+        "reason": "Pre-existing Site Audit card accents in this stylesheet; this change only restores column min-width so the details cell does not collapse."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "public/css/cabinet-seo-checklist.css"
+        ],
+        "createdAt": "2026-10-16T18:10:00.000Z",
+        "reason": "Pre-existing checklist card accents. This edit only adds note editor, history, and delete-button styles."
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/infrastructure/disk-audit-2026-12-05.html"
+        ],
+        "createdAt": "2026-12-05T10:59:21.741Z",
+        "reason": "Agent verified explicit h1 48px h2 30px and body 16px; each dominant size step exceeds 1.25, static analytical HTML report false positive"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "public/js/cabinet-monitoring-groups.js"
+        ],
+        "createdAt": "2026-12-10T17:13:11.488Z",
+        "reason": "Existing avatar uses the user image URL from the API (val.image), not an empty or placeholder src."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "public/js/cabinet-monitoring-v2-list.js"
+        ],
+        "createdAt": "2026-12-17T11:49:46.157Z",
+        "reason": "Agent: favicon <img> is created in JS then src set from live URL; detector false-positive on template string without src"
+      }
+    ]
+  }
+}

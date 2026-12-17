@@ -388,11 +388,15 @@
             $btn.find('.cabinet-mon-v2-project-cell__fallback').removeClass('is-visible');
             if (!$img.length) {
                 $img = $(
-                    '<img class="cabinet-mon-v2-project-cell__favicon" alt="" width="64" height="64" loading="lazy" decoding="async">'
+                    '<img class="cabinet-mon-v2-project-cell__favicon" alt="" width="64" height="64" loading="lazy" decoding="async" src="' +
+                        String(url).replace(/"/g, '&quot;') +
+                        '">'
                 );
                 $btn.prepend($img);
+            } else {
+                $img.attr('src', url);
             }
-            $img.attr('src', url).attr('data-project-id', String(projectId));
+            $img.attr('data-project-id', String(projectId));
             $img.removeAttr('data-favicon-wired');
             wireFaviconImages($btn[0]);
         });
@@ -2949,5 +2953,25 @@
     }
 
     setViewMode(getViewMode(), true);
-    loadProjects();
+
+    // Из мастера создания: /monitoring-v2?q=domain&refresh=1
+    (function applyListQueryFromUrl() {
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            const q = (params.get('q') || '').trim();
+            const wantRefresh = params.get('refresh') === '1';
+            if (q && $search.length) {
+                $search.val(q);
+            }
+            if (wantRefresh || q) {
+                loadProjects(true);
+                if (window.history && window.history.replaceState) {
+                    const clean = window.location.pathname + (window.location.hash || '');
+                    window.history.replaceState({}, '', clean);
+                }
+                return;
+            }
+        } catch (e) { /* ignore */ }
+        loadProjects();
+    })();
 })(jQuery, window);
