@@ -1422,7 +1422,8 @@ class SeoChecklistService
     }
 
     /**
-     * Создатель команды или участник с ролью owner/pm — могут править название, состав и удалять.
+     * Создатель команды или участник с ролью owner/pm/auditor — название, состав, удаление.
+     * (participant — только участник, без управления.)
      */
     public function canManageTeam(SeoChecklistTeam $team, int $userId): bool
     {
@@ -1441,11 +1442,11 @@ class SeoChecklistService
             ->where('user_id', $userId)
             ->value('role');
 
-        return in_array((string) $role, ['owner', 'pm'], true);
+        return in_array((string) $role, ['owner', 'pm', 'auditor'], true);
     }
 
     /**
-     * Команда, которой пользователь может управлять (создатель или owner/pm в составе).
+     * Команда, которой пользователь может управлять (создатель или owner/pm/auditor).
      */
     public function findManagedTeam(int $userId, int $teamId): ?SeoChecklistTeam
     {

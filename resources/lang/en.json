@@ -464,7 +464,7 @@
     "Your team badge": "Yours",
     "Team member badge": "You're a member",
     "Team owned by :name": "Owner: :name",
-    "Shared team manage hint": "The team creator, responsible owner, or PM can edit the name and roster. You can still assign this team to your projects.",
+    "Shared team manage hint": "The team creator, responsible owner, PM, or auditor can edit the name and roster. Regular participants can only view.",
     "Team manager badge": "Can manage",
     "Profile team modules empty": "Create projects in modules first — they will appear here for team assignment.",
     "Profile team modules hint": "Assign a team to projects in Checklist, SEO Reports, and Site Audit. Members get access to those reports.",
