@@ -592,7 +592,7 @@ class SiteAuditController extends Controller
         ]);
     }
 
-    public function assignProjectTeam(Request $request, int $id): RedirectResponse
+    public function assignProjectTeam(Request $request, int $id): \Symfony\Component\HttpFoundation\Response
     {
         if (DemoCabinet::isCurrentUser()) {
             abort(403);
@@ -606,10 +606,17 @@ class SiteAuditController extends Controller
             ->firstOrFail();
         abort_unless($project->canEditSettingsBy((int) $user->id), 403);
 
+        $wantsJson = $request->expectsJson() || $request->ajax();
+
         if (! SiteAuditProject::teamColumnReady()) {
+            $msg = 'Команды пока недоступны (нужна миграция)';
+            if ($wantsJson) {
+                return response()->json(['ok' => false, 'message' => $msg], 422);
+            }
+
             return redirect()
                 ->route('pages.site-audit')
-                ->with('error', 'Команды пока недоступны (нужна миграция)');
+                ->with('error', $msg);
         }
 
         $teamId = (int) $request->input('team_id', 0);
@@ -625,19 +632,32 @@ class SiteAuditController extends Controller
         if ($teamId < 1) {
             $project->team_id = null;
             $project->save();
+            $msg = 'Команда отключена от проекта ' . $project->domain;
+            if ($wantsJson) {
+                return response()->json(['ok' => true, 'message' => $msg]);
+            }
 
-            return $back->with('status', 'Команда отключена от проекта ' . $project->domain);
+            return $back->with('status', $msg);
         }
 
         $team = app(SeoChecklistService::class)->findAccessibleTeam((int) $user->id, $teamId);
         if (! $team) {
-            return $back->with('error', 'Команда не найдена');
+            $msg = 'Команда не найдена';
+            if ($wantsJson) {
+                return response()->json(['ok' => false, 'message' => $msg], 422);
+            }
+
+            return $back->with('error', $msg);
         }
 
         $project->team_id = $team->id;
         $project->save();
+        $msg = 'Команда «' . $team->title . '» подключена к ' . $project->domain;
+        if ($wantsJson) {
+            return response()->json(['ok' => true, 'message' => $msg]);
+        }
 
-        return $back->with('status', 'Команда «' . $team->title . '» подключена к ' . $project->domain);
+        return $back->with('status', $msg);
     }
 
     public function showCrawl(int $id): View

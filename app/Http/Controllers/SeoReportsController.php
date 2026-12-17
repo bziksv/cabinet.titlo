@@ -1707,14 +1707,23 @@ class SeoReportsController extends Controller
             ->with('success', __('Access revoked'));
     }
 
-    public function assignTeam(Request $request, int $id): RedirectResponse
+    public function assignTeam(Request $request, int $id): \Symfony\Component\HttpFoundation\Response
     {
         $authId = (int) Auth::id();
+        $wantsJson = $request->expectsJson() || $request->ajax();
         $project = $this->findAccessibleProject($id);
         if (!$project || !$project->canEditBy($authId)) {
+            if ($wantsJson) {
+                return response()->json(['ok' => false, 'message' => __('Project not found')], 422);
+            }
+
             return redirect()->route('pages.seo-reports')->with('error', __('Project not found'));
         }
         if (!SeoReportProject::teamColumnReady()) {
+            if ($wantsJson) {
+                return response()->json(['ok' => false, 'message' => __('Teams are not available')], 422);
+            }
+
             return redirect()
                 ->route('pages.seo-reports.show', ['id' => $project->id])
                 ->with('error', __('Teams are not available'));
@@ -1729,19 +1738,31 @@ class SeoReportsController extends Controller
         if ($teamId < 1) {
             $project->team_id = null;
             $project->save();
+            $msg = __('Team detached from report project');
+            if ($wantsJson) {
+                return response()->json(['ok' => true, 'message' => $msg]);
+            }
 
-            return $back->with($toProfile ? 'status' : 'success', __('Team detached from report project'));
+            return $back->with($toProfile ? 'status' : 'success', $msg);
         }
 
         $team = app(SeoChecklistService::class)->findAccessibleTeam($authId, $teamId);
         if (!$team) {
+            if ($wantsJson) {
+                return response()->json(['ok' => false, 'message' => __('Team not found')], 422);
+            }
+
             return $back->with('error', __('Team not found'));
         }
 
         $project->team_id = $team->id;
         $project->save();
+        $msg = __('Team assigned to report project');
+        if ($wantsJson) {
+            return response()->json(['ok' => true, 'message' => $msg]);
+        }
 
-        return $back->with($toProfile ? 'status' : 'success', __('Team assigned to report project'));
+        return $back->with($toProfile ? 'status' : 'success', $msg);
     }
 
     /**

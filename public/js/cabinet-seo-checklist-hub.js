@@ -815,6 +815,44 @@
         applyAssignFilters();
     });
 
+    // После AJAX-сохранения команды на /profile#team — обновить бейдж без reload/поиска заново
+    document.addEventListener('cabinet:ajax-form:success', function (e) {
+        var form = e.target;
+        if (!form || form.tagName !== 'FORM' || !form.hasAttribute('data-sc-assign-row')) {
+            return;
+        }
+        var sel = form.querySelector('select[name="team_id"]');
+        var label = form.querySelector('[data-sc-assign-team-label]');
+        if (!sel || !label) {
+            return;
+        }
+        var opt = sel.options[sel.selectedIndex];
+        var teamId = parseInt(sel.value, 10) || 0;
+        var title = '';
+        if (opt) {
+            title = (opt.getAttribute('data-team-title') || '').trim();
+            if (!title && teamId > 0) {
+                title = (opt.textContent || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+            }
+        }
+        if (teamId > 0 && title) {
+            label.textContent = title;
+            label.classList.remove('cabinet-sc-role--shared');
+            label.classList.add('cabinet-sc-role--any');
+        } else {
+            var emptyOpt = sel.querySelector('option[value="0"]');
+            label.textContent = emptyOpt ? (emptyOpt.textContent || '').trim() : '—';
+            label.classList.add('cabinet-sc-role--shared');
+            label.classList.remove('cabinet-sc-role--any');
+        }
+        var domain = (form.querySelector('.cabinet-sc-assign-row__domain a') || {}).textContent || '';
+        var moduleBadge = form.querySelector('.cabinet-sc-assign-row__domain .cabinet-sc-role--shared:not([data-sc-assign-team-label])');
+        var moduleName = moduleBadge ? (moduleBadge.textContent || '').trim() : '';
+        var hay = (domain + ' ' + moduleName + ' ' + (title || '')).toLowerCase().trim();
+        form.setAttribute('data-search', hay);
+        applyAssignFilters();
+    });
+
     // —— Template editor: smart search ——
     (function initTemplateSmartSearch() {
         var bar = document.querySelector('[data-sc-tpl-search-bar]');

@@ -66,6 +66,8 @@
                 <form method="post"
                       action="{{ $row['action'] }}"
                       class="cabinet-sc-assign-row cabinet-sc-assign-row--team"
+                      data-ajax-form
+                      data-ajax-no-redirect="1"
                       data-sc-assign-row
                       data-search="{{ e($row['search']) }}">
                     @csrf
@@ -74,17 +76,19 @@
                         <a href="{{ $row['url'] }}">{{ $row['domain'] }}</a>
                         <span class="cabinet-sc-role cabinet-sc-role--shared">{{ $row['module'] }}</span>
                         @if($row['team_title'])
-                            <span class="cabinet-sc-role cabinet-sc-role--any">{{ $row['team_title'] }}</span>
+                            <span class="cabinet-sc-role cabinet-sc-role--any" data-sc-assign-team-label>{{ $row['team_title'] }}</span>
                         @else
-                            <span class="cabinet-sc-role cabinet-sc-role--shared">{{ __('No team') }}</span>
+                            <span class="cabinet-sc-role cabinet-sc-role--shared" data-sc-assign-team-label>{{ __('No team') }}</span>
                         @endif
                     </div>
                     <label>
                         <span>{{ __('Team') }}</span>
                         <select name="team_id" class="form-select form-select-sm">
-                            <option value="0">{{ __('No team') }}</option>
+                            <option value="0" data-team-title="">{{ __('No team') }}</option>
                             @foreach($teams as $team)
-                                <option value="{{ $team->id }}" @if($row['team_id'] === (int) $team->id) selected @endif>
+                                <option value="{{ $team->id }}"
+                                        data-team-title="{{ $team->title }}"
+                                        @if($row['team_id'] === (int) $team->id) selected @endif>
                                     {{ $team->title }}@if((int) $team->user_id !== $authUserId) ({{ __('Team member badge') }})@endif
                                 </option>
                             @endforeach
