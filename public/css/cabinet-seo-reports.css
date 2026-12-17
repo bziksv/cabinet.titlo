@@ -216,6 +216,16 @@
     color: var(--sr-accent);
     background: var(--sr-accent-soft);
     vertical-align: middle;
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cabinet-sr-project__tag--muted {
+    color: #6b7280;
+    background: #f3f4f6;
+    font-weight: 600;
 }
 
 .cabinet-sr-project__reports {

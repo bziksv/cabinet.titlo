@@ -56,6 +56,15 @@
         ],
         "createdAt": "2026-12-17T11:57:40.876Z",
         "reason": "Agent: existing status/schedule accent borders in monitoring v2 list CSS, pre-existing design language not introduced by invite modal"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "public/css/cabinet-seo-reports.css"
+        ],
+        "createdAt": "2026-12-17T13:08:50.947Z",
+        "reason": "Pre-existing report section accent borders; not introduced by muted team chip styles"
       }
     ]
   }

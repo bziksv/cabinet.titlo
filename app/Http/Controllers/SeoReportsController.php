@@ -75,9 +75,12 @@ class SeoReportsController extends Controller
     {
         $userId = (int) Auth::id();
 
+        $withTeam = SeoReportProject::teamColumnReady() ? ['team'] : [];
+
         $owned = SeoReportProject::query()
             ->where('user_id', $userId)
             ->where('status', 'active')
+            ->with($withTeam)
             ->withCount('reports')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
@@ -95,6 +98,7 @@ class SeoReportsController extends Controller
             : SeoReportProject::query()
                 ->whereIn('id', $sharedIds)
                 ->where('status', 'active')
+                ->with($withTeam)
                 ->withCount('reports')
                 ->orderByDesc('updated_at')
                 ->get();
@@ -106,6 +110,7 @@ class SeoReportsController extends Controller
                 ->whereIn('team_id', $teamIds)
                 ->where('status', 'active')
                 ->where('user_id', '!=', $userId)
+                ->with($withTeam)
                 ->withCount('reports')
                 ->orderByDesc('updated_at')
                 ->get();

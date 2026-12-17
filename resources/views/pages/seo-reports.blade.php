@@ -86,7 +86,7 @@
                 @foreach($projects as $project)
                     @php
                         $isShared = !empty($sharedProjectIds) && in_array($project->id, $sharedProjectIds, true);
-                        $isTeam = !empty($teamProjectIds) && in_array($project->id, $teamProjectIds, true);
+                        $isTeamAccess = !empty($teamProjectIds) && in_array($project->id, $teamProjectIds, true);
                         $isOwner = (int) $project->user_id === (int) Auth::id();
                         $projSettings = is_array($project->settings_json) ? $project->settings_json : [];
                         $hasMetrika = (int) ($project->metrika_counter_id ?? 0) > 0;
@@ -95,13 +95,15 @@
                         $hasGsc = trim((string) ($projSettings['gsc_property'] ?? '')) !== '';
                         $reportsCount = (int) $project->reports_count;
                         $title = trim((string) ($project->title ?? ''));
+                        $teamTitle = trim((string) (optional($project->team)->title ?? ''));
+                        $hasTeam = (int) ($project->team_id ?? 0) > 0 && $teamTitle !== '';
                     @endphp
                     <article class="cabinet-sr-project"
                              data-sr-project-card
                              data-domain="{{ $project->domain }}"
                              data-title="{{ $title }}">
                         <div class="cabinet-sr-project__top">
-                            <label class="cabinet-sr-project__select" title="{{ __('Select for batch') }}">
+                            <label class="cabinet-sr-project__select" aria-label="{{ __('Select for batch') }}">
                                 <input type="checkbox" form="cabinetSrBatchForm" name="project_ids[]" value="{{ $project->id }}">
                                 <span class="visually-hidden">{{ __('Select') }}</span>
                             </label>
@@ -109,10 +111,15 @@
                                 <h2 class="cabinet-sr-project__domain">{{ $project->domain }}</h2>
                                 <p class="cabinet-sr-project__title">
                                     {{ $title !== '' ? $title : __('SEO report project') }}
+                                    @if($hasTeam)
+                                        <span class="cabinet-sr-project__tag">{{ $teamTitle }}</span>
+                                    @elseif($isOwner)
+                                        <span class="cabinet-sr-project__tag cabinet-sr-project__tag--muted">{{ __('No team') }}</span>
+                                    @elseif($isTeamAccess)
+                                        <span class="cabinet-sr-project__tag cabinet-sr-project__tag--muted">{{ __('Team') }}</span>
+                                    @endif
                                     @if($isShared)
                                         <span class="cabinet-sr-project__tag">{{ __('Shared') }}</span>
-                                    @elseif($isTeam)
-                                        <span class="cabinet-sr-project__tag">{{ __('Team') }}</span>
                                     @endif
                                 </p>
                             </div>
