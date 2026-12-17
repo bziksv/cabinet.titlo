@@ -846,9 +846,11 @@
             label.classList.remove('cabinet-sc-role--any');
         }
         var domain = (form.querySelector('.cabinet-sc-assign-row__domain a') || {}).textContent || '';
-        var moduleBadge = form.querySelector('.cabinet-sc-assign-row__domain .cabinet-sc-role--shared:not([data-sc-assign-team-label])');
+        var moduleBadge = form.querySelector('[data-sc-assign-module-label]');
         var moduleName = moduleBadge ? (moduleBadge.textContent || '').trim() : '';
-        var hay = (domain + ' ' + moduleName + ' ' + (title || '')).toLowerCase().trim();
+        var tplBadge = form.querySelector('[data-sc-assign-template-label]');
+        var tplName = tplBadge ? (tplBadge.textContent || '').trim() : '';
+        var hay = (domain + ' ' + moduleName + ' ' + tplName + ' ' + (title || '')).toLowerCase().trim();
         form.setAttribute('data-search', hay);
         applyAssignFilters();
     });

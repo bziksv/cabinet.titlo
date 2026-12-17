@@ -7,27 +7,37 @@
     $siteAuditProjects = $siteAuditProjects ?? collect();
     $rows = collect();
     foreach ($checklistProjects as $p) {
+        $tpl = trim((string) (optional($p->template)->title ?? ''));
+        if ($tpl === '') {
+            $tpl = trim((string) ($p->title ?? ''));
+            if ($tpl !== '' && mb_strtolower($tpl) === mb_strtolower((string) $p->domain)) {
+                $tpl = '';
+            }
+        }
         $rows->push([
             'module' => __('SEO Checklist'),
             'module_class' => 'checklist',
             'domain' => $p->domain,
+            'template_title' => $tpl,
             'url' => route('pages.seo-checklist.show', ['id' => $p->id]),
             'action' => route('pages.seo-checklist.assign-team', ['id' => $p->id]),
             'team_id' => (int) ($p->team_id ?? 0),
             'team_title' => optional($p->team)->title,
-            'search' => mb_strtolower(trim($p->domain . ' checklist ' . (optional($p->team)->title ?? ''))),
+            'search' => mb_strtolower(trim($p->domain . ' checklist ' . $tpl . ' ' . (optional($p->team)->title ?? ''))),
         ]);
     }
     foreach ($seoReportProjects as $p) {
+        $tpl = trim((string) (optional($p->reportTemplate)->title ?? ''));
         $rows->push([
             'module' => __('SEO Reports'),
             'module_class' => 'reports',
             'domain' => $p->domain,
+            'template_title' => $tpl,
             'url' => route('pages.seo-reports.show', ['id' => $p->id]),
             'action' => route('pages.seo-reports.assign-team', ['id' => $p->id]),
             'team_id' => (int) ($p->team_id ?? 0),
             'team_title' => optional($p->team)->title,
-            'search' => mb_strtolower(trim($p->domain . ' reports ' . (optional($p->team)->title ?? ''))),
+            'search' => mb_strtolower(trim($p->domain . ' reports ' . $tpl . ' ' . (optional($p->team)->title ?? ''))),
         ]);
     }
     foreach ($siteAuditProjects as $p) {
@@ -35,6 +45,7 @@
             'module' => __('Site audit'),
             'module_class' => 'audit',
             'domain' => $p->domain,
+            'template_title' => '',
             'url' => route('pages.site-audit'),
             'action' => route('pages.site-audit.project.team', ['id' => $p->id]),
             'team_id' => (int) ($p->team_id ?? 0),
@@ -74,7 +85,10 @@
                     <input type="hidden" name="return_to" value="{{ $returnTo }}">
                     <div class="cabinet-sc-assign-row__domain">
                         <a href="{{ $row['url'] }}">{{ $row['domain'] }}</a>
-                        <span class="cabinet-sc-role cabinet-sc-role--shared">{{ $row['module'] }}</span>
+                        <span class="cabinet-sc-role cabinet-sc-role--shared" data-sc-assign-module-label>{{ $row['module'] }}</span>
+                        @if($row['template_title'] !== '')
+                            <span class="cabinet-sc-role cabinet-sc-role--shared" data-sc-assign-template-label>{{ $row['template_title'] }}</span>
+                        @endif
                         @if($row['team_title'])
                             <span class="cabinet-sc-role cabinet-sc-role--any" data-sc-assign-team-label>{{ $row['team_title'] }}</span>
                         @else

@@ -100,15 +100,24 @@ class ProfilesController extends Controller
             if (SeoChecklistProject::tableReady()) {
                 $checklistProjects = $svc->accessibleProjectsQuery($uid)
                     ->where('status', 'active')
-                    ->with('team:id,title')
+                    ->with(['team:id,title', 'template:id,title'])
                     ->orderBy('domain')
-                    ->get(['id', 'domain', 'team_id', 'user_id', 'owner_user_id', 'pm_user_id', 'status'])
+                    ->get(['id', 'domain', 'team_id', 'user_id', 'owner_user_id', 'pm_user_id', 'template_id', 'title', 'status'])
                     ->filter(static function (SeoChecklistProject $p) use ($svc, $uid) {
                         return $svc->canAssignTeam($p, $uid);
                     })
                     ->values();
             }
             if (SeoReportProject::teamColumnReady()) {
+                $seoWith = ['team:id,title'];
+                if (Schema::hasColumn('seo_report_projects', 'template_id')
+                    && Schema::hasTable('seo_report_templates')) {
+                    $seoWith[] = 'reportTemplate:id,title';
+                }
+                $seoCols = ['id', 'domain', 'team_id', 'user_id', 'status'];
+                if (Schema::hasColumn('seo_report_projects', 'template_id')) {
+                    $seoCols[] = 'template_id';
+                }
                 $seoReportProjects = SeoReportProject::query()
                     ->where(function ($q) use ($uid, $manageTeamIds) {
                         $q->where('user_id', $uid);
@@ -117,9 +126,9 @@ class ProfilesController extends Controller
                         }
                     })
                     ->where('status', 'active')
-                    ->with('team:id,title')
+                    ->with($seoWith)
                     ->orderBy('domain')
-                    ->get(['id', 'domain', 'team_id', 'user_id', 'status']);
+                    ->get($seoCols);
             }
             if (SiteAuditProject::teamColumnReady()) {
                 $siteAuditProjects = SiteAuditProject::query()
