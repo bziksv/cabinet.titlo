@@ -1422,6 +1422,42 @@ class SeoChecklistService
     }
 
     /**
+     * Создатель команды или участник с ролью owner/pm — могут править название, состав и удалять.
+     */
+    public function canManageTeam(SeoChecklistTeam $team, int $userId): bool
+    {
+        if ($userId < 1) {
+            return false;
+        }
+        if ((int) $team->user_id === $userId) {
+            return true;
+        }
+        if (! Schema::hasTable('seo_checklist_team_members')) {
+            return false;
+        }
+
+        $role = SeoChecklistTeamMember::query()
+            ->where('team_id', (int) $team->id)
+            ->where('user_id', $userId)
+            ->value('role');
+
+        return in_array((string) $role, ['owner', 'pm'], true);
+    }
+
+    /**
+     * Команда, которой пользователь может управлять (создатель или owner/pm в составе).
+     */
+    public function findManagedTeam(int $userId, int $teamId): ?SeoChecklistTeam
+    {
+        $team = $this->findAccessibleTeam($userId, $teamId);
+        if (! $team || ! $this->canManageTeam($team, $userId)) {
+            return null;
+        }
+
+        return $team;
+    }
+
+    /**
      * Команда, которой пользователь владеет или в которой состоит.
      */
     public function findAccessibleTeam(int $userId, int $teamId): ?SeoChecklistTeam

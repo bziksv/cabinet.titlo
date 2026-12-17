@@ -75,7 +75,8 @@
     <div class="cabinet-sc-team-list mb-4" data-sc-team-list>
         @foreach($teams as $team)
             @php
-                $canManageTeam = (int) $team->user_id === $authUserId;
+                $canManageTeam = app(\App\Services\SeoChecklist\SeoChecklistService::class)->canManageTeam($team, $authUserId);
+                $isTeamCreator = (int) $team->user_id === $authUserId;
                 $ownerUser = $team->ownerUser ?? null;
                 $ownerLabel = $ownerUser
                     ? (trim(($ownerUser->name ?? '') . ' ' . ($ownerUser->last_name ?? '')) ?: ($ownerUser->email ?? ''))
@@ -109,8 +110,10 @@
                     <div class="cabinet-sc-team-card__summary-main">
                         <strong class="cabinet-sc-team-card__name">
                             {{ $team->title }}
-                            @if($canManageTeam)
+                            @if($isTeamCreator)
                                 <span class="cabinet-sc-role cabinet-sc-role--owner">{{ __('Your team badge') }}</span>
+                            @elseif($canManageTeam)
+                                <span class="cabinet-sc-role cabinet-sc-role--pm">{{ __('Team manager badge') }}</span>
                             @else
                                 <span class="cabinet-sc-role cabinet-sc-role--shared">{{ __('Team member badge') }}</span>
                             @endif
@@ -119,7 +122,7 @@
                             <span>{{ $team->members_count }} {{ __('members') }}</span>
                             <span>·</span>
                             <span>{{ __('Used in :count projects', ['count' => (int) $team->projects_count]) }}</span>
-                            @if(!$canManageTeam && $ownerLabel !== '')
+                            @if(!$isTeamCreator && $ownerLabel !== '')
                                 <span>·</span>
                                 <span>{{ __('Team owned by :name', ['name' => $ownerLabel]) }}</span>
                             @endif
@@ -151,10 +154,14 @@
                               data-cabinet-confirm-danger="1">
                             @csrf
                             @if($returnTo)<input type="hidden" name="return_to" value="{{ $returnTo }}">@endif
-                            <button type="submit" class="btn btn-sm btn-outline-danger" @if($team->projects_count > 0) disabled aria-label="{{ __('Team is used by projects') }}" @endif>
+                            <button type="submit" class="btn btn-sm btn-outline-danger" @if($team->projects_count > 0) disabled @endif
+                                    aria-label="{{ $team->projects_count > 0 ? __('Team is used by projects') : __('Delete') }}">
                                 {{ __('Delete') }}
                             </button>
                         </form>
+                        @if($team->projects_count > 0)
+                            <span class="small text-secondary cabinet-sc-team-card__summary-note">{{ __('Team is used by projects') }}</span>
+                        @endif
                     @endif
                 </summary>
 

@@ -698,7 +698,7 @@ class SeoChecklistController extends Controller
 
     public function updateTeamMeta(Request $request, int $teamId): \Symfony\Component\HttpFoundation\Response
     {
-        $team = $this->service->findOwnedTeam((int) Auth::id(), $teamId);
+        $team = $this->service->findManagedTeam((int) Auth::id(), $teamId);
         if (!$team) {
             return $this->teamRedirect($request, 'error', __('Team not found'));
         }
@@ -718,7 +718,7 @@ class SeoChecklistController extends Controller
 
     public function destroyTeam(Request $request, int $teamId): \Symfony\Component\HttpFoundation\Response
     {
-        $team = $this->service->findOwnedTeam((int) Auth::id(), $teamId);
+        $team = $this->service->findManagedTeam((int) Auth::id(), $teamId);
         if (!$team) {
             return $this->teamRedirect($request, 'error', __('Team not found'));
         }
@@ -734,7 +734,7 @@ class SeoChecklistController extends Controller
 
     public function storeTeamMember(Request $request, int $teamId): \Symfony\Component\HttpFoundation\Response
     {
-        $team = $this->service->findOwnedTeam((int) Auth::id(), $teamId);
+        $team = $this->service->findManagedTeam((int) Auth::id(), $teamId);
         if (!$team) {
             return $this->teamRedirect($request, 'error', __('Team not found'));
         }
@@ -758,7 +758,7 @@ class SeoChecklistController extends Controller
 
     public function updateTeamMember(Request $request, int $teamId, int $memberId): \Symfony\Component\HttpFoundation\Response
     {
-        $team = $this->service->findOwnedTeam((int) Auth::id(), $teamId);
+        $team = $this->service->findManagedTeam((int) Auth::id(), $teamId);
         if (!$team) {
             return $this->teamRedirect($request, 'error', __('Team not found'));
         }
@@ -774,7 +774,7 @@ class SeoChecklistController extends Controller
 
     public function destroyTeamMember(Request $request, int $teamId, int $memberId): \Symfony\Component\HttpFoundation\Response
     {
-        $team = $this->service->findOwnedTeam((int) Auth::id(), $teamId);
+        $team = $this->service->findManagedTeam((int) Auth::id(), $teamId);
         if (!$team) {
             return $this->teamRedirect($request, 'error', __('Team not found'));
         }
