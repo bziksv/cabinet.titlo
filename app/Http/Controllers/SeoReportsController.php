@@ -240,6 +240,7 @@ class SeoReportsController extends Controller
             'archived' => $archived,
             'availableDomains' => $availableDomains,
             'domainHints' => $domainHints,
+            'moduleChips' => $this->moduleConnectionChipsForProjects($projects),
             'sectionCatalog' => SeoReportSectionRegistry::mvpSections(),
             'kpiGoalTypes' => SeoReportKpiGoals::TYPES,
             'missingReports' => $missingReports,
@@ -259,6 +260,102 @@ class SeoReportsController extends Controller
             'gscConfigured' => $this->gsc->isConfigured(),
             'gscConnected' => $this->gsc->isConnected($userId),
         ]);
+    }
+
+    /**
+     * Чипы «Аудит» / «Чеклист» на карточках списка отчётов.
+     * audit: off | warn (есть проект, но нет автосъёма) | on
+     * checklist: off | on
+     *
+     * @param  \Illuminate\Support\Collection<int, SeoReportProject>  $projects
+     * @return array<int, array{audit:string,checklist:string}>
+     */
+    private function moduleConnectionChipsForProjects($projects): array
+    {
+        $out = [];
+        if ($projects->isEmpty()) {
+            return $out;
+        }
+
+        $ownerIds = [];
+        $domains = [];
+        $byKey = [];
+        foreach ($projects as $project) {
+            $pid = (int) $project->id;
+            $ownerId = (int) $project->user_id;
+            $domain = HomeUserSites::normalizeDomain((string) $project->domain);
+            $out[$pid] = ['audit' => 'off', 'checklist' => 'off'];
+            if ($ownerId < 1 || $domain === '') {
+                continue;
+            }
+            $ownerIds[$ownerId] = true;
+            $domains[$domain] = true;
+            $byKey[$ownerId . '|' . $domain][] = $pid;
+        }
+
+        if ($ownerIds === [] || $domains === []) {
+            return $out;
+        }
+
+        $ownerIdList = array_map('intval', array_keys($ownerIds));
+        $domainList = array_keys($domains);
+
+        try {
+            if (Schema::hasTable('site_audit_projects')) {
+                $auditRows = SiteAuditProject::query()
+                    ->whereIn('user_id', $ownerIdList)
+                    ->whereIn('domain', $domainList)
+                    ->get(['id', 'user_id', 'domain']);
+
+                $auditIdByKey = [];
+                foreach ($auditRows as $row) {
+                    $key = (int) $row->user_id . '|' . HomeUserSites::normalizeDomain((string) $row->domain);
+                    // Берём последний по id, если несколько.
+                    if (! isset($auditIdByKey[$key]) || (int) $row->id > $auditIdByKey[$key]) {
+                        $auditIdByKey[$key] = (int) $row->id;
+                    }
+                }
+
+                $scheduled = [];
+                if ($auditIdByKey !== [] && Schema::hasTable('site_audit_schedules')) {
+                    $scheduled = \App\SiteAuditSchedule::query()
+                        ->whereIn('project_id', array_values($auditIdByKey))
+                        ->where('enabled', true)
+                        ->whereNotNull('next_run_at')
+                        ->pluck('project_id')
+                        ->map(static function ($id) {
+                            return (int) $id;
+                        })
+                        ->flip()
+                        ->all();
+                }
+
+                foreach ($auditIdByKey as $key => $auditId) {
+                    $state = isset($scheduled[$auditId]) ? 'on' : 'warn';
+                    foreach ($byKey[$key] ?? [] as $pid) {
+                        $out[$pid]['audit'] = $state;
+                    }
+                }
+            }
+
+            if (Schema::hasTable('seo_checklist_projects')) {
+                $checklistRows = SeoChecklistProject::query()
+                    ->whereIn('user_id', $ownerIdList)
+                    ->whereIn('domain', $domainList)
+                    ->get(['user_id', 'domain']);
+
+                foreach ($checklistRows as $row) {
+                    $key = (int) $row->user_id . '|' . HomeUserSites::normalizeDomain((string) $row->domain);
+                    foreach ($byKey[$key] ?? [] as $pid) {
+                        $out[$pid]['checklist'] = 'on';
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $out;
     }
 
     public function templates(SeoReportTemplateService $templates)

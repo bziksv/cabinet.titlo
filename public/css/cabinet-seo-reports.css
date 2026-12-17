@@ -293,6 +293,12 @@
     background: color-mix(in srgb, var(--sr-ok) 8%, #fff);
 }
 
+.cabinet-sr-project__sources li.is-warn {
+    color: #a16207;
+    border-color: color-mix(in srgb, #eab308 35%, var(--sr-border));
+    background: color-mix(in srgb, #eab308 12%, #fff);
+}
+
 .cabinet-sr-project__sources li.is-off {
     color: var(--sr-off);
 }

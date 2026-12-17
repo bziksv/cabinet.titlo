@@ -93,6 +93,9 @@
                         $hasMonitoring = (int) ($project->monitoring_project_id ?? 0) > 0;
                         $hasWm = trim((string) ($projSettings['webmaster_host'] ?? '')) !== '';
                         $hasGsc = trim((string) ($projSettings['gsc_property'] ?? '')) !== '';
+                        $chips = ($moduleChips ?? [])[$project->id] ?? [];
+                        $auditChip = (string) ($chips['audit'] ?? 'off');
+                        $checklistChip = (string) ($chips['checklist'] ?? 'off');
                         $reportsCount = (int) $project->reports_count;
                         $title = trim((string) ($project->title ?? ''));
                         $hasTeamId = (int) ($project->team_id ?? 0) > 0;
@@ -173,6 +176,15 @@
                             <li class="is-{{ $hasGsc ? 'on' : 'off' }}">
                                 <i class="bi bi-{{ $hasGsc ? 'check-circle-fill' : 'circle' }}" aria-hidden="true"></i>
                                 GSC
+                            </li>
+                            <li class="is-{{ $auditChip }}"
+                                @if($auditChip === 'warn') aria-label="{{ __('SEO report audit chip warn') }}" @endif>
+                                <i class="bi bi-{{ $auditChip === 'on' ? 'check-circle-fill' : ($auditChip === 'warn' ? 'exclamation-circle-fill' : 'circle') }}" aria-hidden="true"></i>
+                                {{ __('Audit short') }}
+                            </li>
+                            <li class="is-{{ $checklistChip }}">
+                                <i class="bi bi-{{ $checklistChip === 'on' ? 'check-circle-fill' : 'circle' }}" aria-hidden="true"></i>
+                                {{ __('Checklist short') }}
                             </li>
                         </ul>
                         <div class="cabinet-sr-project__actions">

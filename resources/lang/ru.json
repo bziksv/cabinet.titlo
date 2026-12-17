@@ -6993,5 +6993,6 @@
     "Monitoring invite people placeholder": "Имя или email…",
     "Monitoring invite roster label": "Кого приглашаем",
     "Monitoring invite roster bulk": "Всем роль:",
-    "SEO report domain select hint": "Домены из ваших модулей (в т.ч. мониторинг). Можно ввести вручную и нажать Enter."
+    "SEO report domain select hint": "Домены из ваших модулей (в т.ч. мониторинг). Можно ввести вручную и нажать Enter.",
+    "SEO report audit chip warn": "Аудит есть, но автосъём не включён"
 }

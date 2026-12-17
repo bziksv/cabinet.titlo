@@ -1022,5 +1022,6 @@
     "Monitoring invite people placeholder": "Name or email…",
     "Monitoring invite roster label": "People to invite",
     "Monitoring invite roster bulk": "Role for all:",
-    "SEO report domain select hint": "Domains from your modules (including monitoring). You can type one and press Enter."
+    "SEO report domain select hint": "Domains from your modules (including monitoring). You can type one and press Enter.",
+    "SEO report audit chip warn": "Site Audit exists, but auto crawl is off"
 }
