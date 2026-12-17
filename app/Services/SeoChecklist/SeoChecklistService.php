@@ -1526,19 +1526,32 @@ class SeoChecklistService
     }
 
     /**
+     * Удаляет команду. Если она назначена на проекты — сначала отвязывает
+     * (чеклист / SEO-отчёты / Site Audit), проекты остаются без команды.
+     *
      * @return array{ok:bool,message?:string}
      */
     public function deleteTeam(SeoChecklistTeam $team): array
     {
-        $inUse = SeoChecklistProject::query()->where('team_id', $team->id)->exists();
-        if (!$inUse && Schema::hasTable('seo_report_projects') && Schema::hasColumn('seo_report_projects', 'team_id')) {
-            $inUse = \App\SeoReports\SeoReportProject::query()->where('team_id', $team->id)->exists();
-        }
-        if ($inUse) {
-            return ['ok' => false, 'message' => __('Team is used by projects')];
-        }
-
         DB::transaction(function () use ($team) {
+            $teamId = (int) $team->id;
+
+            SeoChecklistProject::query()
+                ->where('team_id', $teamId)
+                ->update(['team_id' => null]);
+
+            if (Schema::hasTable('seo_report_projects') && Schema::hasColumn('seo_report_projects', 'team_id')) {
+                \App\SeoReports\SeoReportProject::query()
+                    ->where('team_id', $teamId)
+                    ->update(['team_id' => null]);
+            }
+
+            if (Schema::hasTable('site_audit_projects') && Schema::hasColumn('site_audit_projects', 'team_id')) {
+                \App\SiteAuditProject::query()
+                    ->where('team_id', $teamId)
+                    ->update(['team_id' => null]);
+            }
+
             $team->members()->delete();
             $team->delete();
         });

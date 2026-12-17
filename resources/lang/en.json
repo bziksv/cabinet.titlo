@@ -200,6 +200,7 @@
     "Delete this subtask?": "Delete this checklist item?",
     "Delete this task?": "Delete this task?",
     "Delete this team?": "Delete this team?",
+    "Delete team and unlink from :count projects?": "Delete this team and unlink it from :count projects? Projects stay, without a team.",
     "Delete this template?": "Delete this template?",
     "Descending": "Descending",
     "Description": "Description",

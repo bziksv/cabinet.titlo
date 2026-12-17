@@ -1206,6 +1206,7 @@
     "Delete this subtask?": "Удалить этот пункт чеклиста?",
     "Delete this task?": "Удалить эту задачу?",
     "Delete this team?": "Удалить эту команду?",
+    "Delete team and unlink from :count projects?": "Удалить команду и отвязать от :count проектов? Проекты останутся, без команды.",
     "Delete this template?": "Удалить этот шаблон?",
     "Delete this value?": "Удалить это значение?",
     "Delete using filters": "Удалить используя фильтры",

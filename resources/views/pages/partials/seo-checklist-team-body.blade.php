@@ -143,25 +143,26 @@
                         </div>
                     </div>
                     @if($canManageTeam)
+                        @php
+                            $teamDeleteConfirm = $team->projects_count > 0
+                                ? __('Delete team and unlink from :count projects?', ['count' => (int) $team->projects_count])
+                                : __('Delete this team?');
+                        @endphp
                         <form method="post"
                               action="{{ route('pages.seo-checklist.teams.delete', ['teamId' => $team->id]) }}"
                               class="cabinet-sc-team-card__summary-action"
                               data-ajax-form data-ajax-refresh="{{ $teamAjaxRefresh }}"
                               data-sc-stop-toggle
-                              data-cabinet-confirm="{{ __('Delete this team?') }}"
+                              data-cabinet-confirm="{{ $teamDeleteConfirm }}"
                               data-cabinet-confirm-title="Удалить команду"
                               data-cabinet-confirm-ok="Удалить"
                               data-cabinet-confirm-danger="1">
                             @csrf
                             @if($returnTo)<input type="hidden" name="return_to" value="{{ $returnTo }}">@endif
-                            <button type="submit" class="btn btn-sm btn-outline-danger" @if($team->projects_count > 0) disabled @endif
-                                    aria-label="{{ $team->projects_count > 0 ? __('Team is used by projects') : __('Delete') }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="{{ __('Delete') }}">
                                 {{ __('Delete') }}
                             </button>
                         </form>
-                        @if($team->projects_count > 0)
-                            <span class="small text-secondary cabinet-sc-team-card__summary-note">{{ __('Team is used by projects') }}</span>
-                        @endif
                     @endif
                 </summary>
 
