@@ -1512,10 +1512,8 @@ class SiteAuditController extends Controller
         $user = Auth::user();
         abort_unless($user, 401);
 
-        $project = SiteAuditProject::query()
-            ->where('id', $id)
-            ->where('user_id', $user->id)
-            ->firstOrFail();
+        $project = SiteAuditProject::query()->where('id', $id)->firstOrFail();
+        abort_unless($project->canEditSettingsBy((int) $user->id), 403);
 
         $active = SiteAuditCrawl::query()
             ->where('project_id', $project->id)

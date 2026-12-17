@@ -42,6 +42,7 @@
                         @endphp
                         @php
                             $isProjectOwner = auth()->id() && (int) $project->user_id === (int) auth()->id();
+                            $canEditSettings = $project->canEditSettingsBy((int) auth()->id());
                         @endphp
                         <div class="cabinet-sa-project">
                             <div class="cabinet-sa-project__main">
@@ -71,7 +72,7 @@
                                                    href="{{ route('pages.site-audit.crawl.show', $last->id) }}#sa-archive">Архив</a>
                                             @endif
                                         @endif
-                                    @if($isProjectOwner)
+                                    @if($canEditSettings)
                                     <form method="POST" action="{{ route('pages.site-audit.project.destroy', $project->id) }}" class="d-inline"
                                           data-cabinet-confirm="Удалить проект {{ e($project->domain) }} и все проверки?"
                                           data-cabinet-confirm-title="Удаление проекта"
@@ -79,7 +80,7 @@
                                           data-cabinet-confirm-danger="1">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-outline-danger cabinet-sa-project-del" title="Удалить">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger cabinet-sa-project-del" aria-label="Удалить проект">
                                             <i class="bi bi-trash" aria-hidden="true"></i>
                                             <span class="cabinet-sa-project-del__text">Удалить</span>
                                         </button>

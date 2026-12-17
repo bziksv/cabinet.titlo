@@ -124,7 +124,7 @@
                     @if($last)
                         <a class="btn btn-sm btn-primary" href="{{ route('pages.site-audit.crawl.show', $last->id) }}">Отчёт</a>
                     @endif
-                    @if($isProjectOwner)
+                    @if($canEditSettings)
                         <form method="POST" action="{{ route('pages.site-audit.project.destroy', $project->id) }}" class="d-inline"
                               data-cabinet-confirm="Удалить проект {{ e($project->domain) }} и все проверки?"
                               data-cabinet-confirm-title="Удаление проекта"
@@ -132,7 +132,7 @@
                               data-cabinet-confirm-danger="1">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Удалить">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Удалить проект">
                                 <i class="bi bi-trash" aria-hidden="true"></i>
                             </button>
                         </form>
