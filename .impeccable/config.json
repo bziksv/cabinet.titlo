@@ -47,6 +47,15 @@
         ],
         "createdAt": "2026-12-17T11:49:46.157Z",
         "reason": "Agent: favicon <img> is created in JS then src set from live URL; detector false-positive on template string without src"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "public/css/cabinet-monitoring-v2.css"
+        ],
+        "createdAt": "2026-12-17T11:57:40.876Z",
+        "reason": "Agent: existing status/schedule accent borders in monitoring v2 list CSS, pre-existing design language not introduced by invite modal"
       }
     ]
   }

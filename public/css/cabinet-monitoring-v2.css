@@ -1992,3 +1992,11 @@ button.cabinet-mon-v2-favicon-btn {
     border-left: 0;
     border-right: 0;
 }
+
+.cabinet-mon-v2-invite-mode .btn {
+    flex: 1 1 0;
+}
+
+#cabinetMonV2InviteModal .select2-container {
+    width: 100% !important;
+}
