@@ -95,8 +95,30 @@
                         $hasGsc = trim((string) ($projSettings['gsc_property'] ?? '')) !== '';
                         $reportsCount = (int) $project->reports_count;
                         $title = trim((string) ($project->title ?? ''));
-                        $teamTitle = trim((string) (optional($project->team)->title ?? ''));
-                        $hasTeam = (int) ($project->team_id ?? 0) > 0 && $teamTitle !== '';
+                        $hasTeamId = (int) ($project->team_id ?? 0) > 0;
+                        $teamPeople = [];
+                        if ($hasTeamId && $project->relationLoaded('team') && $project->team) {
+                            foreach ($project->team->members as $member) {
+                                $u = $member->user;
+                                if (! $u) {
+                                    continue;
+                                }
+                                $full = trim(((string) ($u->name ?? '')) . ' ' . ((string) ($u->last_name ?? '')));
+                                if ($full === '') {
+                                    $email = trim((string) ($u->email ?? ''));
+                                    $full = $email !== '' ? (explode('@', $email)[0] ?? $email) : '';
+                                }
+                                if ($full === '') {
+                                    continue;
+                                }
+                                $short = preg_split('/\s+/u', $full, 2)[0] ?? $full;
+                                if ($short !== '' && ! in_array($short, $teamPeople, true)) {
+                                    $teamPeople[] = $short;
+                                }
+                            }
+                        }
+                        $teamPeopleShown = array_slice($teamPeople, 0, 3);
+                        $teamPeopleExtra = max(0, count($teamPeople) - count($teamPeopleShown));
                     @endphp
                     <article class="cabinet-sr-project"
                              data-sr-project-card
@@ -111,19 +133,26 @@
                                 <h2 class="cabinet-sr-project__domain">{{ $project->domain }}</h2>
                                 <p class="cabinet-sr-project__title">
                                     {{ $title !== '' ? $title : __('SEO report project') }}
-                                    @if($hasTeam)
-                                        <span class="cabinet-sr-project__tag">{{ $teamTitle }}</span>
-                                    @elseif($isOwner)
-                                        <span class="cabinet-sr-project__tag cabinet-sr-project__tag--muted">{{ __('No team') }}</span>
-                                    @elseif($isTeamAccess)
-                                        <span class="cabinet-sr-project__tag cabinet-sr-project__tag--muted">{{ __('Team') }}</span>
-                                    @endif
                                     @if($isShared)
                                         <span class="cabinet-sr-project__tag">{{ __('Shared') }}</span>
                                     @endif
                                 </p>
+                                @if($hasTeamId || $isOwner || $isTeamAccess)
+                                    <p class="cabinet-sr-project__team @if(!$hasTeamId) is-empty @endif">
+                                        @if($hasTeamId && $teamPeopleShown !== [])
+                                            <span class="cabinet-sr-project__team-k">{{ __('Team') }}</span>
+                                            <span class="cabinet-sr-project__team-v">{{ implode(', ', $teamPeopleShown) }}@if($teamPeopleExtra > 0) +{{ $teamPeopleExtra }}@endif</span>
+                                        @elseif($hasTeamId)
+                                            <span class="cabinet-sr-project__team-k">{{ __('Team') }}</span>
+                                        @elseif($isOwner)
+                                            {{ __('No team') }}
+                                        @else
+                                            {{ __('Team') }}
+                                        @endif
+                                    </p>
+                                @endif
                             </div>
-                            <div class="cabinet-sr-project__reports" title="{{ __('Reports') }}">
+                            <div class="cabinet-sr-project__reports" aria-label="{{ __('Reports') }}">
                                 <strong>{{ $reportsCount }}</strong>
                                 <span>{{ __('Reports') }}</span>
                             </div>

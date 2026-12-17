@@ -75,7 +75,7 @@ class SeoReportsController extends Controller
     {
         $userId = (int) Auth::id();
 
-        $withTeam = SeoReportProject::teamColumnReady() ? ['team'] : [];
+        $withTeam = SeoReportProject::teamColumnReady() ? ['team.members.user'] : [];
 
         $owned = SeoReportProject::query()
             ->where('user_id', $userId)
