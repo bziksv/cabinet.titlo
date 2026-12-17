@@ -126,6 +126,8 @@ class SeoReportsController extends Controller
             ->get();
 
         $ownDomains = $owned->pluck('domain')->all();
+        // Свежий список доменов: кэш HomeUserSites мог не успеть подтянуть мониторинг.
+        HomeUserSites::forgetSitesCache($userId);
         $availableDomains = $this->availableDomains($userId, $ownDomains);
 
         $metrikaByDomain = [];
@@ -1776,16 +1778,44 @@ class SeoReportsController extends Controller
      */
     private function availableDomains(int $userId, array $exclude): array
     {
-        $sitesPayload = HomeUserSites::forUser($userId);
-        $out = [];
-        foreach (($sitesPayload['sites'] ?? []) as $site) {
-            $domain = (string) ($site['domain'] ?? '');
-            if ($domain !== '' && !in_array($domain, $exclude, true)) {
-                $out[] = $domain;
+        $excludeMap = [];
+        foreach ($exclude as $raw) {
+            $d = HomeUserSites::normalizeDomain((string) $raw);
+            if ($d !== '') {
+                $excludeMap[$d] = true;
             }
         }
 
-        return $out;
+        $seen = [];
+        $out = [];
+        $add = static function (string $raw) use (&$seen, &$out, $excludeMap): void {
+            $domain = HomeUserSites::normalizeDomain($raw);
+            if ($domain === '' || isset($seen[$domain]) || isset($excludeMap[$domain])) {
+                return;
+            }
+            $seen[$domain] = true;
+            $out[] = $domain;
+        };
+
+        // Активные + скрытые/архив с главной — иначе домен из мониторинга «пропадает» из селекта.
+        $sitesPayload = HomeUserSites::forUser($userId, false);
+        foreach (['sites', 'archived', 'hidden'] as $bucket) {
+            foreach (($sitesPayload[$bucket] ?? []) as $site) {
+                $add((string) ($site['domain'] ?? ''));
+            }
+        }
+
+        // Явно домены проектов мониторинга (даже если HomeUserSites их отфильтровал).
+        foreach (SeoReportBindings::monitoringOptionsForUser($userId) as $option) {
+            $add((string) ($option['domain'] ?? ''));
+            if (! empty($option['name'])) {
+                $add((string) $option['name']);
+            }
+        }
+
+        natcasesort($out);
+
+        return array_values($out);
     }
 
     private function guessSourceStatus(SeoReportProject $project, string $source): string

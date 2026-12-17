@@ -248,6 +248,7 @@
                                     </option>
                                 @endforeach
                             </select>
+                            <div class="form-text">{{ __('SEO report domain select hint') }}</div>
                         </div>
                         <div class="mb-0">
                             <label class="form-label" for="cabinetSrTitle">{{ __('Title') }} <span class="text-secondary">({{ __('optional') }})</span></label>
@@ -608,13 +609,21 @@
                     }
                 } catch (e) {}
 
+                function normalizeDomainTerm(raw) {
+                    var term = String(raw || '').trim().toLowerCase();
+                    term = term.replace(/^https?:\/\//, '').replace(/^www\./, '');
+                    term = term.split('/')[0].split('?')[0].split('#')[0];
+                    return term;
+                }
+
                 function mountWizardSelect2($select) {
                     if (!$select || !$select.length) return;
                     if ($select.hasClass('select2-hidden-accessible')) {
                         $select.select2('destroy');
                     }
                     var $modal = modal ? window.jQuery(modal) : null;
-                    $select.select2({
+                    var isDomain = $select.is('[data-sr-domain]');
+                    var opts = {
                         theme: 'bootstrap4',
                         width: '100%',
                         placeholder: $select.attr('data-placeholder') || '',
@@ -624,7 +633,35 @@
                             noResults: function () { return 'Ничего не найдено'; },
                             searching: function () { return 'Поиск…'; }
                         }
-                    });
+                    };
+                    if (isDomain) {
+                        opts.tags = true;
+                        opts.createTag = function (params) {
+                            var term = normalizeDomainTerm(params.term);
+                            if (!term || term.indexOf('.') === -1) {
+                                return null;
+                            }
+                            if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(term)) {
+                                return null;
+                            }
+                            return { id: term, text: term, newTag: true };
+                        };
+                        opts.matcher = function (params, data) {
+                            if ($.trim(params.term) === '') {
+                                return data;
+                            }
+                            if (typeof data.text === 'undefined') {
+                                return null;
+                            }
+                            var q = normalizeDomainTerm(params.term);
+                            var text = normalizeDomainTerm(data.text);
+                            if (text.indexOf(q) > -1 || String(data.id || '').indexOf(q) > -1) {
+                                return data;
+                            }
+                            return null;
+                        };
+                    }
+                    $select.select2(opts);
                 }
 
                 function destroyWizardSelect2($select) {

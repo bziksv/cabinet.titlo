@@ -1021,5 +1021,6 @@
     "Monitoring invite people label": "Individual people",
     "Monitoring invite people placeholder": "Name or email…",
     "Monitoring invite roster label": "People to invite",
-    "Monitoring invite roster bulk": "Role for all:"
+    "Monitoring invite roster bulk": "Role for all:",
+    "SEO report domain select hint": "Domains from your modules (including monitoring). You can type one and press Enter."
 }
