@@ -17,8 +17,12 @@
         $hasGsc = trim((string) ($settings['gsc_property'] ?? '')) !== '';
         $hasEmail = !empty($settings['auto_email']) || trim((string) ($settings['auto_email_to'] ?? '')) !== '';
 
+        $projectTitle = trim((string) ($project->title ?? ''));
+        $titleInputValue = old('title', $projectTitle !== '' ? $projectTitle : (string) $project->domain);
+
         $stepKinds = [
-            1 => trim((string) ($project->title ?? '')) !== '' ? 'done' : 'needed',
+            // Название на обложке опционально (пусто → «SEO-отчёт · домен»), шаг не блокируем.
+            1 => 'done',
             2 => $hasTemplate ? 'done' : 'needed',
             3 => ($hasMetrika || $hasMonitoring) ? 'done' : 'optional',
             4 => ($hasWm || $hasGsc) ? 'done' : 'optional',
@@ -106,7 +110,8 @@
                     <div class="mb-2">
                         <label class="form-label" for="srTitle">{{ __('Title') }}</label>
                         <input type="text" class="form-control form-control-sm" id="srTitle" name="title"
-                               value="{{ old('title', $project->title) }}">
+                               value="{{ $titleInputValue }}"
+                               placeholder="{{ $project->domain }}">
                         <div class="form-text">{{ __('Project title hint') }}</div>
                     </div>
                     <div class="mb-3">

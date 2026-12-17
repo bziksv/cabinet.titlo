@@ -546,11 +546,12 @@ class SeoReportsController extends Controller
             'mirror_domains' => [],
         ];
 
+        $projectTitle = trim((string) $request->input('title', ''));
         $project = SeoReportProject::query()->create([
             'user_id' => $userId,
             'template_id' => $reportTemplate ? $reportTemplate->id : null,
             'domain' => $domain,
-            'title' => trim((string) $request->input('title', '')) ?: null,
+            'title' => $projectTitle !== '' ? $projectTitle : $domain,
             'status' => 'active',
             'section_toggles' => null,
             'settings_json' => $projectSettings,
@@ -761,8 +762,12 @@ class SeoReportsController extends Controller
         }
         unset($settings['agency_default_template']);
 
+        $title = trim((string) $request->input('title', ''));
+        if ($title === '') {
+            $title = (string) $project->domain;
+        }
         $project->fill([
-            'title' => trim((string) $request->input('title', '')) ?: null,
+            'title' => $title,
             'template_id' => $template ? $template->id : $project->template_id,
             'metrika_counter_id' => $request->filled('metrika_counter_id') ? (int) $request->input('metrika_counter_id') : null,
             'monitoring_project_id' => $request->filled('monitoring_project_id') ? (int) $request->input('monitoring_project_id') : null,
