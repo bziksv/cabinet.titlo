@@ -1004,5 +1004,15 @@
     "Filter by my role": "Filter by my role",
     "Filter by task role": "Filter by task role",
     "Without auditor": "Without auditor",
-    "Filter by project": "Filter by project"
+    "Filter by project": "Filter by project",
+    "Monitoring invite mode": "Invite method",
+    "Monitoring invite by email": "By email",
+    "Monitoring invite from team": "From team",
+    "Monitoring invite email hint": "Multiple addresses — comma-separated.",
+    "Monitoring invite team label": "Team members",
+    "Monitoring invite team placeholder": "Start typing a name or email…",
+    "Monitoring invite team hint": "People from your teams in Profile.",
+    "Monitoring invite team empty": "No one in your teams yet — add members in",
+    "Monitoring invite pick users": "Select at least one person",
+    "Monitoring invite pick email": "Enter an email"
 }

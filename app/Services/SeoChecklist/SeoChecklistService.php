@@ -1132,6 +1132,63 @@ class SeoChecklistService
     }
 
     /**
+     * Участники команд пользователя для приглашения в модули (мониторинг и т.п.).
+     * Без текущего user; только с email.
+     *
+     * @return array<int, array{id:int,email:string,name:string,label:string,teams:string[]}>
+     */
+    public function teamInviteCandidates(int $userId): array
+    {
+        if ($userId < 1 || ! SeoChecklistTeam::tableReady()) {
+            return [];
+        }
+
+        $byId = [];
+        foreach ($this->teamsForUser($userId) as $team) {
+            $teamTitle = trim((string) ($team->title ?? ''));
+            foreach ($team->members as $member) {
+                $user = $member->user;
+                if (! $user || (int) $user->id === $userId) {
+                    continue;
+                }
+                $email = trim((string) ($user->email ?? ''));
+                if ($email === '') {
+                    continue;
+                }
+                $uid = (int) $user->id;
+                if (! isset($byId[$uid])) {
+                    $name = trim(((string) ($user->name ?? '')) . ' ' . ((string) ($user->last_name ?? '')));
+                    $byId[$uid] = [
+                        'id' => $uid,
+                        'email' => $email,
+                        'name' => $name,
+                        'teams' => [],
+                    ];
+                }
+                if ($teamTitle !== '' && ! in_array($teamTitle, $byId[$uid]['teams'], true)) {
+                    $byId[$uid]['teams'][] = $teamTitle;
+                }
+            }
+        }
+
+        $out = array_values($byId);
+        usort($out, static function (array $a, array $b) {
+            return strcasecmp($a['name'] !== '' ? $a['name'] : $a['email'], $b['name'] !== '' ? $b['name'] : $b['email']);
+        });
+
+        foreach ($out as &$row) {
+            $who = $row['name'] !== '' ? $row['name'] : $row['email'];
+            $teams = $row['teams'] !== [] ? implode(', ', $row['teams']) : '';
+            $row['label'] = $teams !== ''
+                ? $who . ' · ' . $row['email'] . ' — ' . $teams
+                : $who . ' · ' . $row['email'];
+        }
+        unset($row);
+
+        return $out;
+    }
+
+    /**
      * Проекты, доступные пользователю: свои + Owner/PM + член команды.
      *
      * @return \Illuminate\Database\Eloquent\Builder

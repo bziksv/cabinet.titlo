@@ -106,15 +106,46 @@ class MonitoringController extends Controller
         MonitoringProjectCopyJob::dispatch($user->id, $newProject, $original);
     }
 
+    public function teamInviteCandidates()
+    {
+        /** @var User $user */
+        $user = $this->user;
+
+        return response()->json([
+            'candidates' => app(\App\Services\SeoChecklist\SeoChecklistService::class)
+                ->teamInviteCandidates((int) $user->id),
+        ]);
+    }
+
     public function attachUser(Request $request)
     {
         /** @var User $user */
         $currentUser = $this->user;
-        $emails = explode(",", str_replace(" ", "", $request->input('email')));
-        $users = User::whereIn('email', $emails)->get()->whereNotIn('id', [$currentUser['id']]);
+        $currentId = (int) ($currentUser['id'] ?? 0);
 
-        if ($users->isEmpty())
-            return abort('403');
+        $userIds = $request->input('user_ids', []);
+        if (! is_array($userIds)) {
+            $userIds = [];
+        }
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+
+        if ($userIds !== []) {
+            $users = User::query()
+                ->whereIn('id', $userIds)
+                ->where('id', '!=', $currentId)
+                ->get();
+        } else {
+            $emails = explode(',', str_replace(' ', '', (string) $request->input('email')));
+            $emails = array_values(array_filter($emails));
+            $users = User::query()
+                ->whereIn('email', $emails)
+                ->where('id', '!=', $currentId)
+                ->get();
+        }
+
+        if ($users->isEmpty()) {
+            return abort(403);
+        }
 
         $id = (int) $request->input('id');
         $roleName = (string) $request->input('status');

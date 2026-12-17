@@ -6975,5 +6975,15 @@
     "Filter by my role": "Фильтр по моей роли",
     "Filter by task role": "Фильтр по роли задачи",
     "Without auditor": "Без аудитора",
-    "Filter by project": "Фильтр по проекту"
+    "Filter by project": "Фильтр по проекту",
+    "Monitoring invite mode": "Способ приглашения",
+    "Monitoring invite by email": "По email",
+    "Monitoring invite from team": "Из команды",
+    "Monitoring invite email hint": "Несколько адресов — через запятую.",
+    "Monitoring invite team label": "Участники команд",
+    "Monitoring invite team placeholder": "Начните вводить имя или email…",
+    "Monitoring invite team hint": "Список из ваших команд в профиле.",
+    "Monitoring invite team empty": "В командах пока никого нет — добавьте участников в",
+    "Monitoring invite pick users": "Выберите хотя бы одного участника",
+    "Monitoring invite pick email": "Укажите email"
 }

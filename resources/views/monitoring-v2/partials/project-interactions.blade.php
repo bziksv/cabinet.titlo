@@ -203,54 +203,180 @@
                 });
         });
 
-        $root.on('click', '.add-user', function (e) {
-            e.preventDefault();
-            const id = $(this).data('id');
-            const $formModal = $('#cabinetMonV2FormModal');
+        (function initInviteModal() {
+            const $modal = $('#cabinetMonV2InviteModal');
+            if (!$modal.length) {
+                return;
+            }
 
-            axios
-                .get('/monitoring/get-user-status-options')
-                .then(function (response) {
-                    $formModal
-                        .modal('show')
-                        .BootstrapModalFormTemplates({
-                            title: @json(__('Add user to project')),
-                            btnText: @json(__('Invite')),
-                            fields: [
-                                {
-                                    type: 'text',
-                                    name: 'email',
-                                    label: @json(__('Email user') . ' (Если вы хотите добавить сразу несколько пользователей перечислите email через запятую)'),
-                                    params: [{ val: '', placeholder: 'test@mail.ru, test2@mail.ru' }],
-                                },
-                                {
-                                    type: 'select',
-                                    name: 'status',
-                                    label: @json(__('User status')),
-                                    params: response.data,
-                                },
-                            ],
-                            onAgree: function (m) {
-                                const formData = new FormData(m.find('form').get(0));
-                                axios
-                                    .post(@json(route('approve.attach')), {
-                                        id: id,
-                                        email: formData.getAll('email')[0],
-                                        status: formData.getAll('status')[0],
-                                    })
-                                    .then(function () {
-                                        toastr.success(@json(__('Request has been sent')));
-                                        m.modal('hide');
-                                        refreshList();
-                                    })
-                                    .catch(function () {
-                                        toastr.error(@json(__('Wrong mail')));
-                                    });
-                            },
-                        });
-                })
-                .catch(console.log);
-        });
+            let teamCandidatesCache = null;
+            let teamSelect2Ready = false;
+
+            function inviteMode() {
+                return String($modal.find('input[name="cabinet_mon_invite_mode"]:checked').val() || 'email');
+            }
+
+            function setInviteMode(mode) {
+                const isTeam = mode === 'team';
+                $modal.find('[data-mon-invite-pane="email"]').toggleClass('d-none', isTeam);
+                $modal.find('[data-mon-invite-pane="team"]').toggleClass('d-none', !isTeam);
+                if (isTeam) {
+                    ensureTeamSelect2();
+                }
+            }
+
+            function destroyTeamSelect2() {
+                const $sel = $('#cabinetMonV2InviteTeamUsers');
+                if ($sel.length && $sel.hasClass('select2-hidden-accessible')) {
+                    $sel.select2('destroy');
+                }
+                teamSelect2Ready = false;
+            }
+
+            function ensureTeamSelect2() {
+                const $sel = $('#cabinetMonV2InviteTeamUsers');
+                if (!$sel.length || !$.fn.select2) {
+                    return;
+                }
+                if (!teamSelect2Ready) {
+                    $sel.select2({
+                        theme: 'bootstrap4',
+                        width: '100%',
+                        dropdownParent: $modal,
+                        placeholder: $sel.data('placeholder') || '',
+                        allowClear: true,
+                    });
+                    teamSelect2Ready = true;
+                }
+            }
+
+            function fillRoleOptions(options) {
+                const $status = $('#cabinetMonV2InviteStatus');
+                $status.empty();
+                (options || []).forEach(function (opt) {
+                    $status.append(
+                        $('<option/>', {
+                            value: opt.val || opt.name || '',
+                            text: opt.text || opt.title || opt.name || '',
+                            selected: !!opt.selected,
+                        })
+                    );
+                });
+            }
+
+            function fillTeamCandidates(candidates) {
+                const $sel = $('#cabinetMonV2InviteTeamUsers');
+                const $empty = $modal.find('[data-mon-invite-team-empty]');
+                const $hint = $modal.find('[data-mon-invite-team-hint]');
+                destroyTeamSelect2();
+                $sel.empty();
+                (candidates || []).forEach(function (c) {
+                    $sel.append(
+                        $('<option/>', {
+                            value: String(c.id),
+                            text: c.label || c.email || String(c.id),
+                            'data-email': c.email || '',
+                        })
+                    );
+                });
+                const empty = !candidates || !candidates.length;
+                $empty.toggleClass('d-none', !empty);
+                $hint.toggleClass('d-none', empty);
+                if (inviteMode() === 'team') {
+                    ensureTeamSelect2();
+                }
+            }
+
+            function loadInviteMeta() {
+                const rolesReq = axios.get('/monitoring/get-user-status-options');
+                const teamReq =
+                    teamCandidatesCache !== null
+                        ? Promise.resolve({ data: { candidates: teamCandidatesCache } })
+                        : axios.get(@json(route('monitoring.team-invite-candidates')));
+
+                return Promise.all([rolesReq, teamReq]).then(function (pair) {
+                    fillRoleOptions(pair[0].data || []);
+                    const candidates = (pair[1].data && pair[1].data.candidates) || [];
+                    teamCandidatesCache = candidates;
+                    fillTeamCandidates(candidates);
+                });
+            }
+
+            $modal.on('change', 'input[name="cabinet_mon_invite_mode"]', function () {
+                setInviteMode(inviteMode());
+            });
+
+            $modal.on('hidden.bs.modal', function () {
+                destroyTeamSelect2();
+                $('#cabinetMonV2InviteEmail').val('');
+                $('#cabinetMonV2InviteTeamUsers').val(null);
+                $('#cabinetMonV2InviteProjectId').val('');
+                $('#cabinetMonInviteModeEmail').prop('checked', true);
+                setInviteMode('email');
+            });
+
+            $('#cabinetMonV2InviteSubmit').on('click', function () {
+                const projectId = $('#cabinetMonV2InviteProjectId').val();
+                const status = $('#cabinetMonV2InviteStatus').val() || '';
+                const mode = inviteMode();
+                const $btn = $(this);
+                if (!projectId) {
+                    return;
+                }
+
+                const payload = { id: projectId, status: status };
+                if (mode === 'team') {
+                    const ids = $('#cabinetMonV2InviteTeamUsers').val() || [];
+                    if (!ids.length) {
+                        toastr.error(@json(__('Monitoring invite pick users')));
+                        return;
+                    }
+                    payload.user_ids = ids.map(function (v) {
+                        return parseInt(v, 10);
+                    });
+                } else {
+                    const email = String($('#cabinetMonV2InviteEmail').val() || '').trim();
+                    if (!email) {
+                        toastr.error(@json(__('Monitoring invite pick email')));
+                        return;
+                    }
+                    payload.email = email;
+                }
+
+                $btn.prop('disabled', true);
+                axios
+                    .post(@json(route('approve.attach')), payload)
+                    .then(function () {
+                        toastr.success(@json(__('Request has been sent')));
+                        $modal.modal('hide');
+                        refreshList();
+                    })
+                    .catch(function () {
+                        toastr.error(@json(__('Wrong mail')));
+                    })
+                    .finally(function () {
+                        $btn.prop('disabled', false);
+                    });
+            });
+
+            $root.on('click', '.add-user', function (e) {
+                e.preventDefault();
+                const id = $(this).data('id');
+                if (!id) {
+                    return;
+                }
+                $('#cabinetMonV2InviteProjectId').val(id);
+                $('#cabinetMonInviteModeEmail').prop('checked', true);
+                setInviteMode('email');
+                loadInviteMeta()
+                    .then(function () {
+                        $modal.modal('show');
+                    })
+                    .catch(function () {
+                        toastr.error(@json(__('Wrong request')));
+                    });
+            });
+        })();
 
         $root.on('click', '.detach-user', function (e) {
             e.preventDefault();

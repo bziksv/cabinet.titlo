@@ -799,6 +799,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Monitoring project approve or detach projects
     Route::post('monitoring/project/approve', 'MonitoringController@approveOrDetachUser')->name('approve.project');
     Route::post('monitoring/project/attach', 'MonitoringController@attachUser')->name('approve.attach');
+    Route::get('monitoring/team-invite-candidates', 'MonitoringController@teamInviteCandidates')->name('monitoring.team-invite-candidates');
     Route::post('monitoring/project/detach', 'MonitoringController@detachUser')->name('user.detach');
 
     // Monitoring query groups
