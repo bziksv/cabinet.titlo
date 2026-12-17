@@ -102,7 +102,6 @@ class ProfilesController extends Controller
                     ->where('user_id', $user->id)
                     ->with('team:id,title')
                     ->orderBy('domain')
-                    ->limit(100)
                     ->get(['id', 'domain', 'team_id', 'user_id']);
             }
         }
