@@ -790,8 +790,9 @@ class SeoChecklistController extends Controller
 
     public function assignProjectTeam(Request $request, int $id): \Symfony\Component\HttpFoundation\Response
     {
-        $project = $this->findAdministerableProject($id);
-        if (!$project) {
+        $authId = (int) Auth::id();
+        $project = $this->findAccessibleProject($id);
+        if (!$project || !$this->service->canAssignTeam($project, $authId)) {
             return $this->teamRedirect($request, 'error', __('Project not found'));
         }
 
@@ -799,7 +800,7 @@ class SeoChecklistController extends Controller
         if ($teamId === 0) {
             $teamId = null;
         }
-        $result = $this->service->assignTeamToProject($project, $teamId);
+        $result = $this->service->assignTeamToProject($project, $teamId, $authId);
 
         if ((string) $request->input('return_to') === 'show' && !$request->expectsJson()) {
             return redirect()

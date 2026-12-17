@@ -1709,8 +1709,9 @@ class SeoReportsController extends Controller
 
     public function assignTeam(Request $request, int $id): RedirectResponse
     {
-        $project = $this->findOwnedProject($id);
-        if (!$project) {
+        $authId = (int) Auth::id();
+        $project = $this->findAccessibleProject($id);
+        if (!$project || !$project->canEditBy($authId)) {
             return redirect()->route('pages.seo-reports')->with('error', __('Project not found'));
         }
         if (!SeoReportProject::teamColumnReady()) {
@@ -1732,7 +1733,7 @@ class SeoReportsController extends Controller
             return $back->with($toProfile ? 'status' : 'success', __('Team detached from report project'));
         }
 
-        $team = app(SeoChecklistService::class)->findAccessibleTeam((int) Auth::id(), $teamId);
+        $team = app(SeoChecklistService::class)->findAccessibleTeam($authId, $teamId);
         if (!$team) {
             return $back->with('error', __('Team not found'));
         }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\SeoChecklist\SeoChecklistProject;
 use App\SeoChecklist\SeoChecklistTeam;
+use App\SeoChecklist\SeoChecklistTeamMember;
 use App\SeoReports\SeoReportProject;
 use App\Services\SeoChecklist\SeoChecklistService;
 use App\Services\UserNotificationPreferenceService;
@@ -18,6 +19,7 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -79,19 +81,41 @@ class ProfilesController extends Controller
         $siteAuditProjects = collect();
         if ($teamReady) {
             $svc = app(SeoChecklistService::class);
-            $teams = $svc->teamsForUser((int) $user->id);
-            $teamCandidates = $svc->teamCandidates((int) $user->id);
+            $uid = (int) $user->id;
+            $teams = $svc->teamsForUser($uid);
+            $teamCandidates = $svc->teamCandidates($uid);
+            // Команды, где можно назначать проекты (как Site Audit canEditSettingsBy).
+            $manageTeamIds = [];
+            if (Schema::hasTable('seo_checklist_team_members')) {
+                $manageTeamIds = SeoChecklistTeamMember::query()
+                    ->where('user_id', $uid)
+                    ->whereIn('role', ['owner', 'pm', 'auditor'])
+                    ->pluck('team_id')
+                    ->map(static fn ($id) => (int) $id)
+                    ->filter(static fn ($id) => $id > 0)
+                    ->unique()
+                    ->values()
+                    ->all();
+            }
             if (SeoChecklistProject::tableReady()) {
-                $checklistProjects = SeoChecklistProject::query()
-                    ->where('user_id', $user->id)
+                $checklistProjects = $svc->accessibleProjectsQuery($uid)
                     ->where('status', 'active')
                     ->with('team:id,title')
                     ->orderBy('domain')
-                    ->get(['id', 'domain', 'team_id', 'user_id', 'status']);
+                    ->get(['id', 'domain', 'team_id', 'user_id', 'owner_user_id', 'pm_user_id', 'status'])
+                    ->filter(static function (SeoChecklistProject $p) use ($svc, $uid) {
+                        return $svc->canAssignTeam($p, $uid);
+                    })
+                    ->values();
             }
             if (SeoReportProject::teamColumnReady()) {
                 $seoReportProjects = SeoReportProject::query()
-                    ->where('user_id', $user->id)
+                    ->where(function ($q) use ($uid, $manageTeamIds) {
+                        $q->where('user_id', $uid);
+                        if ($manageTeamIds !== []) {
+                            $q->orWhereIn('team_id', $manageTeamIds);
+                        }
+                    })
                     ->where('status', 'active')
                     ->with('team:id,title')
                     ->orderBy('domain')
@@ -99,7 +123,12 @@ class ProfilesController extends Controller
             }
             if (SiteAuditProject::teamColumnReady()) {
                 $siteAuditProjects = SiteAuditProject::query()
-                    ->where('user_id', $user->id)
+                    ->where(function ($q) use ($uid, $manageTeamIds) {
+                        $q->where('user_id', $uid);
+                        if ($manageTeamIds !== []) {
+                            $q->orWhereIn('team_id', $manageTeamIds);
+                        }
+                    })
                     ->with('team:id,title')
                     ->orderBy('domain')
                     ->get(['id', 'domain', 'team_id', 'user_id']);

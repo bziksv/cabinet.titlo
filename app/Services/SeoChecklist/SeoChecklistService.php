@@ -1169,12 +1169,39 @@ class SeoChecklistService
     }
 
     /**
-     * Админ-действия по чеклисту (архив, удаление, переименование, назначение команды)
+     * Админ-действия по чеклисту (архив, удаление, переименование)
      * — только создатель проекта (владелец аккаунта).
      */
     public function canAdministerProject(SeoChecklistProject $project, int $userId): bool
     {
         return (int) $project->user_id === $userId;
+    }
+
+    /**
+     * Назначение команды на чеклист — как Site Audit canEditSettingsBy:
+     * создатель, ответственный/PM, либо owner/pm/auditor текущей команды.
+     */
+    public function canAssignTeam(SeoChecklistProject $project, int $userId): bool
+    {
+        if ($userId < 1) {
+            return false;
+        }
+        if ($this->canManageProject($project, $userId)) {
+            return true;
+        }
+        if (! $project->team_id || ! SeoChecklistTeam::tableReady()) {
+            return false;
+        }
+        if (! Schema::hasTable('seo_checklist_team_members')) {
+            return false;
+        }
+
+        $role = SeoChecklistTeamMember::query()
+            ->where('team_id', (int) $project->team_id)
+            ->where('user_id', $userId)
+            ->value('role');
+
+        return in_array((string) $role, ['owner', 'pm', 'auditor'], true);
     }
 
     /**
@@ -1640,10 +1667,14 @@ class SeoChecklistService
      *
      * @return array{ok:bool,message?:string}
      */
-    public function assignTeamToProject(SeoChecklistProject $project, ?int $teamId): array
+    public function assignTeamToProject(SeoChecklistProject $project, ?int $teamId, ?int $actingUserId = null): array
     {
+        $lookupUserId = $actingUserId !== null && $actingUserId > 0
+            ? $actingUserId
+            : (int) $project->user_id;
+
         if ($teamId) {
-            $team = $this->findAccessibleTeam((int) $project->user_id, $teamId);
+            $team = $this->findAccessibleTeam($lookupUserId, $teamId);
             if (!$team) {
                 return ['ok' => false, 'message' => __('Team not found')];
             }
