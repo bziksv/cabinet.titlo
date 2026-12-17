@@ -6982,8 +6982,13 @@
     "Monitoring invite email hint": "Несколько адресов — через запятую.",
     "Monitoring invite team label": "Участники команд",
     "Monitoring invite team placeholder": "Начните вводить имя или email…",
-    "Monitoring invite team hint": "Список из ваших команд в профиле.",
+    "Monitoring invite team hint": "Люди из ваших команд — можно выбрать по одному, без всей пачки.",
     "Monitoring invite team empty": "В командах пока никого нет — добавьте участников в",
-    "Monitoring invite pick users": "Выберите хотя бы одного участника",
-    "Monitoring invite pick email": "Укажите email"
+    "Monitoring invite pick users": "Выберите команду и/или хотя бы одного человека",
+    "Monitoring invite pick email": "Укажите email",
+    "Monitoring invite whole team label": "Команда целиком",
+    "Monitoring invite whole team placeholder": "Выберите команду…",
+    "Monitoring invite whole team hint": "Добавит всех участников выбранных команд сразу.",
+    "Monitoring invite people label": "Отдельные люди",
+    "Monitoring invite people placeholder": "Имя или email…"
 }

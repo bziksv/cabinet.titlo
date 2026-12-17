@@ -111,10 +111,10 @@ class MonitoringController extends Controller
         /** @var User $user */
         $user = $this->user;
 
-        return response()->json([
-            'candidates' => app(\App\Services\SeoChecklist\SeoChecklistService::class)
-                ->teamInviteCandidates((int) $user->id),
-        ]);
+        $payload = app(\App\Services\SeoChecklist\SeoChecklistService::class)
+            ->teamInviteCandidates((int) $user->id);
+
+        return response()->json($payload);
     }
 
     public function attachUser(Request $request)

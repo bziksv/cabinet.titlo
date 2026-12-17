@@ -1011,8 +1011,13 @@
     "Monitoring invite email hint": "Multiple addresses — comma-separated.",
     "Monitoring invite team label": "Team members",
     "Monitoring invite team placeholder": "Start typing a name or email…",
-    "Monitoring invite team hint": "People from your teams in Profile.",
+    "Monitoring invite team hint": "People from your teams — pick individuals without inviting the whole pack.",
     "Monitoring invite team empty": "No one in your teams yet — add members in",
-    "Monitoring invite pick users": "Select at least one person",
-    "Monitoring invite pick email": "Enter an email"
+    "Monitoring invite pick users": "Select a team and/or at least one person",
+    "Monitoring invite pick email": "Enter an email",
+    "Monitoring invite whole team label": "Whole team",
+    "Monitoring invite whole team placeholder": "Select a team…",
+    "Monitoring invite whole team hint": "Invites every member of the selected teams at once.",
+    "Monitoring invite people label": "Individual people",
+    "Monitoring invite people placeholder": "Name or email…"
 }

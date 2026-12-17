@@ -28,21 +28,33 @@
                 </div>
 
                 <div data-mon-invite-pane="team" class="d-none">
-                    <label class="form-label" for="cabinetMonV2InviteTeamUsers">{{ __('Monitoring invite team label') }}</label>
-                    <select id="cabinetMonV2InviteTeamUsers"
-                            class="form-select"
-                            name="user_ids[]"
-                            multiple
-                            data-placeholder="{{ __('Monitoring invite team placeholder') }}">
-                    </select>
-                    <p class="form-text small text-secondary mb-0 mt-1" data-mon-invite-team-hint>
-                        {{ __('Monitoring invite team hint') }}
-                        <a href="{{ route('profile.index') }}#team">{{ __('My team') }}</a>
-                    </p>
-                    <p class="form-text small text-warning mb-0 mt-1 d-none" data-mon-invite-team-empty>
-                        {{ __('Monitoring invite team empty') }}
-                        <a href="{{ route('profile.index') }}#team">{{ __('My team') }}</a>
-                    </p>
+                    <div class="mb-3">
+                        <label class="form-label" for="cabinetMonV2InviteTeams">{{ __('Monitoring invite whole team label') }}</label>
+                        <select id="cabinetMonV2InviteTeams"
+                                class="form-select"
+                                name="team_ids[]"
+                                multiple
+                                data-placeholder="{{ __('Monitoring invite whole team placeholder') }}">
+                        </select>
+                        <p class="form-text small text-secondary mb-0 mt-1">{{ __('Monitoring invite whole team hint') }}</p>
+                    </div>
+                    <div>
+                        <label class="form-label" for="cabinetMonV2InvitePeople">{{ __('Monitoring invite people label') }}</label>
+                        <select id="cabinetMonV2InvitePeople"
+                                class="form-select"
+                                name="user_ids[]"
+                                multiple
+                                data-placeholder="{{ __('Monitoring invite people placeholder') }}">
+                        </select>
+                        <p class="form-text small text-secondary mb-0 mt-1" data-mon-invite-team-hint>
+                            {{ __('Monitoring invite team hint') }}
+                            <a href="{{ route('profile.index') }}#team">{{ __('My team') }}</a>
+                        </p>
+                        <p class="form-text small text-warning mb-0 mt-1 d-none" data-mon-invite-team-empty>
+                            {{ __('Monitoring invite team empty') }}
+                            <a href="{{ route('profile.index') }}#team">{{ __('My team') }}</a>
+                        </p>
+                    </div>
                 </div>
 
                 <div class="mt-3">

@@ -1132,20 +1132,31 @@ class SeoChecklistService
     }
 
     /**
-     * Участники команд пользователя для приглашения в модули (мониторинг и т.п.).
-     * Без текущего user; только с email.
+     * Данные для приглашения из команд: список команд (пачкой) и отдельно люди.
      *
-     * @return array<int, array{id:int,email:string,name:string,label:string,teams:string[]}>
+     * @return array{
+     *   teams: array<int, array{id:int,title:string,label:string,member_ids:int[]}>,
+     *   people: array<int, array{id:int,email:string,name:string,label:string}>
+     * }
      */
     public function teamInviteCandidates(int $userId): array
     {
+        $empty = ['teams' => [], 'people' => []];
         if ($userId < 1 || ! SeoChecklistTeam::tableReady()) {
-            return [];
+            return $empty;
         }
 
+        $teamsOut = [];
         $byId = [];
+
         foreach ($this->teamsForUser($userId) as $team) {
+            $teamId = (int) $team->id;
             $teamTitle = trim((string) ($team->title ?? ''));
+            if ($teamTitle === '') {
+                $teamTitle = '#' . $teamId;
+            }
+            $memberIds = [];
+
             foreach ($team->members as $member) {
                 $user = $member->user;
                 if (! $user || (int) $user->id === $userId) {
@@ -1156,36 +1167,45 @@ class SeoChecklistService
                     continue;
                 }
                 $uid = (int) $user->id;
+                $memberIds[] = $uid;
                 if (! isset($byId[$uid])) {
                     $name = trim(((string) ($user->name ?? '')) . ' ' . ((string) ($user->last_name ?? '')));
+                    $who = $name !== '' ? $name : $email;
                     $byId[$uid] = [
                         'id' => $uid,
                         'email' => $email,
                         'name' => $name,
-                        'teams' => [],
+                        'label' => $who . ' · ' . $email,
                     ];
                 }
-                if ($teamTitle !== '' && ! in_array($teamTitle, $byId[$uid]['teams'], true)) {
-                    $byId[$uid]['teams'][] = $teamTitle;
-                }
             }
+
+            $memberIds = array_values(array_unique($memberIds));
+            if ($memberIds === []) {
+                continue;
+            }
+            $n = count($memberIds);
+            $teamsOut[] = [
+                'id' => $teamId,
+                'title' => $teamTitle,
+                'label' => $teamTitle . ' (' . $n . ')',
+                'member_ids' => $memberIds,
+            ];
         }
 
-        $out = array_values($byId);
-        usort($out, static function (array $a, array $b) {
-            return strcasecmp($a['name'] !== '' ? $a['name'] : $a['email'], $b['name'] !== '' ? $b['name'] : $b['email']);
+        usort($teamsOut, static function (array $a, array $b) {
+            return strcasecmp($a['title'], $b['title']);
         });
 
-        foreach ($out as &$row) {
-            $who = $row['name'] !== '' ? $row['name'] : $row['email'];
-            $teams = $row['teams'] !== [] ? implode(', ', $row['teams']) : '';
-            $row['label'] = $teams !== ''
-                ? $who . ' · ' . $row['email'] . ' — ' . $teams
-                : $who . ' · ' . $row['email'];
-        }
-        unset($row);
+        $people = array_values($byId);
+        usort($people, static function (array $a, array $b) {
+            return strcasecmp($a['label'], $b['label']);
+        });
 
-        return $out;
+        return [
+            'teams' => $teamsOut,
+            'people' => $people,
+        ];
     }
 
     /**
