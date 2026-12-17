@@ -260,7 +260,7 @@
                             <div class="small text-secondary mt-2">Авторасписание недоступно на тарифе владельца проекта.</div>
                         @endif
 
-                        @if($isProjectOwner && ($manageableChecklists ?? collect())->isNotEmpty())
+                        @if($canEditSettings && ($manageableChecklists ?? collect())->isNotEmpty())
                             @php
                                 $clLink = ($checklistLinksByProject ?? collect())->get($project->id);
                                 $clEnabled = $clLink ? (bool) $clLink->enabled : false;
@@ -345,7 +345,7 @@
                                 </div>
                             @endif
                         </form>
-                        @if($isProjectOwner && ($manageableChecklists ?? collect())->isNotEmpty())
+                        @if($canEditSettings && ($manageableChecklists ?? collect())->isNotEmpty())
                                 @if($clLink)
                                     <form method="POST" action="{{ route('pages.site-audit.checklist-sync', $project->id) }}" class="mt-2 d-flex align-items-center gap-2">
                                         @csrf

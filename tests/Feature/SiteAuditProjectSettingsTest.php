@@ -78,7 +78,8 @@ class SiteAuditProjectSettingsTest extends TestCase
             $t->dateTime('next_run_at')->nullable(); $t->timestamps();
         });
         $schema->create('seo_checklist_projects', function ($t) {
-            $t->increments('id'); $t->integer('user_id'); $t->string('status');
+            $t->increments('id'); $t->integer('user_id'); $t->integer('team_id')->nullable();
+            $t->integer('owner_user_id')->nullable(); $t->integer('pm_user_id')->nullable(); $t->string('status');
         });
         $schema->create('site_audit_checklist_links', function ($t) {
             $t->increments('id'); $t->integer('site_audit_project_id'); $t->integer('checklist_project_id');
@@ -145,18 +146,24 @@ class SiteAuditProjectSettingsTest extends TestCase
         $this->assertSame(0, SiteAuditSchedule::count());
     }
 
-    public function test_pm_and_auditor_use_owner_tariff_but_cannot_change_checklist(): void
+    public function test_pm_and_auditor_use_owner_tariff_and_can_change_checklist(): void
     {
+        // Доска той же команды: pm/auditor команды могут привязать автозадачи.
+        $this->db->table('seo_checklist_projects')->insert([
+            'id' => 1, 'user_id' => 1, 'team_id' => 1, 'status' => 'active',
+        ]);
         $this->actor->id = 2;
         foreach (['pm', 'auditor'] as $role) {
+            SiteAuditChecklistLink::query()->delete();
+            SiteAuditSchedule::query()->delete();
             $this->db->table('seo_checklist_team_members')->delete();
             $this->db->table('seo_checklist_team_members')->insert(['user_id' => 2, 'team_id' => 1, 'role' => $role]);
             $this->assertTrue($this->save(['schedule' => ['enabled' => 1]])['ok']);
             $this->assertSame(1, (int) SiteAuditSchedule::first()->user_id);
-            try {
-                $this->save(['team' => ['team_id' => null], 'checklist' => ['checklist_project_id' => null]]);
-                $this->fail('Shared editor must not change checklist');
-            } catch (HttpException $e) { $this->assertSame(403, $e->getStatusCode()); }
+            $this->assertTrue($this->save(['checklist' => ['checklist_project_id' => 1, 'enabled' => 1]])['ok']);
+            $this->assertSame(1, (int) SiteAuditChecklistLink::first()->checklist_project_id);
+            $this->assertTrue($this->save(['checklist' => ['checklist_project_id' => null]])['ok']);
+            $this->assertSame(0, SiteAuditChecklistLink::count());
             $this->assertSame(1, SiteAuditProject::first()->team_id);
         }
     }

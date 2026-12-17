@@ -189,9 +189,9 @@ class SiteAuditController extends Controller
                 ->where('status', 'active')
                 ->with('template:id,title,code')
                 ->orderBy('domain')
-                ->get(['id', 'user_id', 'team_id', 'domain', 'title', 'template_id', 'status'])
-                ->filter(static function ($cp) use ($scService, $user) {
-                    return $scService->canManageProject($cp, (int) $user->id);
+                ->get(['id', 'user_id', 'team_id', 'domain', 'title', 'template_id', 'status', 'owner_user_id', 'pm_user_id'])
+                ->filter(function ($cp) use ($user) {
+                    return $this->canLinkChecklistBoard($cp, (int) $user->id);
                 })
                 ->values();
         }
@@ -255,10 +255,8 @@ class SiteAuditController extends Controller
             return redirect()->route('pages.site-audit')->with('error', 'Таблица связей с чеклистом не готова (нужна миграция).');
         }
 
-        $project = SiteAuditProject::query()
-            ->where('id', $id)
-            ->where('user_id', $user->id)
-            ->firstOrFail();
+        $project = SiteAuditProject::query()->where('id', $id)->firstOrFail();
+        abort_unless($project->canEditSettingsBy((int) $user->id), 403);
 
         $checklistId = (int) $request->input('checklist_project_id', 0);
         if ($checklistId < 1) {
@@ -270,8 +268,7 @@ class SiteAuditController extends Controller
         }
 
         $checklist = \App\SeoChecklist\SeoChecklistProject::query()->find($checklistId);
-        $scService = app(\App\Services\SeoChecklist\SeoChecklistService::class);
-        if (! $checklist || $checklist->status === 'archived' || ! $scService->canManageProject($checklist, (int) $user->id)) {
+        if (! $checklist || $checklist->status === 'archived' || ! $this->canLinkChecklistBoard($checklist, (int) $user->id)) {
             return redirect()->route('pages.site-audit')->with('error', 'Нет прав на выбранную доску SEO-чеклиста.');
         }
 
@@ -360,10 +357,8 @@ class SiteAuditController extends Controller
         $user = Auth::user();
         abort_unless($user, 401);
 
-        $project = SiteAuditProject::query()
-            ->where('id', $id)
-            ->where('user_id', $user->id)
-            ->firstOrFail();
+        $project = SiteAuditProject::query()->where('id', $id)->firstOrFail();
+        abort_unless($project->canEditSettingsBy((int) $user->id), 403);
 
         $crawl = SiteAuditCrawl::query()
             ->where('project_id', $project->id)
@@ -449,10 +444,6 @@ class SiteAuditController extends Controller
         $result = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $user, $input) {
             $project = SiteAuditProject::query()->where('id', $id)->lockForUpdate()->firstOrFail();
             abort_unless($project->canEditSettingsBy((int) $user->id), 403);
-            // Authorize using the original team before it can be changed or disconnected.
-            if (array_key_exists('checklist', $input)) {
-                abort_unless($project->isOwnedBy((int) $user->id), 403);
-            }
 
             if (array_key_exists('team', $input)) {
                 if (! SiteAuditProject::teamColumnReady()) {
@@ -536,6 +527,31 @@ class SiteAuditController extends Controller
         $schedule->save();
     }
 
+    /**
+     * Привязка автозадач: управляющий доской ИЛИ owner/pm/auditor её команды
+     * (те же роли, что и для настроек Site Audit).
+     */
+    private function canLinkChecklistBoard(\App\SeoChecklist\SeoChecklistProject $board, int $userId): bool
+    {
+        if ($userId < 1) {
+            return false;
+        }
+        $svc = app(SeoChecklistService::class);
+        if ($svc->canManageProject($board, $userId)) {
+            return true;
+        }
+        if (! (int) $board->team_id || ! \App\SeoChecklist\SeoChecklistTeam::tableReady()) {
+            return false;
+        }
+
+        $role = \App\SeoChecklist\SeoChecklistTeamMember::query()
+            ->where('team_id', (int) $board->team_id)
+            ->where('user_id', $userId)
+            ->value('role');
+
+        return in_array((string) $role, ['owner', 'pm', 'auditor'], true);
+    }
+
     private function persistProjectCardChecklist(SiteAuditProject $project, array $data, int $userId): void
     {
         if (! \App\SiteAuditChecklistLink::tableReady()) {
@@ -547,7 +563,7 @@ class SiteAuditController extends Controller
             return;
         }
         $checklist = \App\SeoChecklist\SeoChecklistProject::query()->find($checklistId);
-        if (! $checklist || $checklist->status === 'archived' || ! app(SeoChecklistService::class)->canManageProject($checklist, $userId)) {
+        if (! $checklist || $checklist->status === 'archived' || ! $this->canLinkChecklistBoard($checklist, $userId)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['checklist.checklist_project_id' => 'Нет прав на выбранную доску SEO-чеклиста.']);
         }
         \App\SiteAuditChecklistLink::query()->updateOrCreate(['site_audit_project_id' => $project->id], [
