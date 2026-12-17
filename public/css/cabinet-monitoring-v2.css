@@ -2000,3 +2000,58 @@ button.cabinet-mon-v2-favicon-btn {
 #cabinetMonV2InviteModal .select2-container {
     width: 100% !important;
 }
+
+.cabinet-mon-v2-invite-roster {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 240px;
+    overflow: auto;
+    padding: 8px 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f9fafb;
+}
+
+.cabinet-mon-v2-invite-roster__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.cabinet-mon-v2-invite-roster__who {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.35;
+    color: #111827;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cabinet-mon-v2-invite-roster__role {
+    flex: 0 0 150px;
+    width: 150px;
+}
+
+.cabinet-mon-v2-invite-roster-bulk .form-select {
+    width: 150px;
+}
+
+@media (max-width: 575.98px) {
+    .cabinet-mon-v2-invite-roster__row {
+        flex-wrap: wrap;
+    }
+
+    .cabinet-mon-v2-invite-roster__role {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .cabinet-mon-v2-invite-roster-bulk {
+        width: 100%;
+        justify-content: space-between;
+    }
+}

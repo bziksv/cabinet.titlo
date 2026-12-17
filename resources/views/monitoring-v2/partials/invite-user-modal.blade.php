@@ -38,7 +38,7 @@
                         </select>
                         <p class="form-text small text-secondary mb-0 mt-1">{{ __('Monitoring invite whole team hint') }}</p>
                     </div>
-                    <div>
+                    <div class="mb-3">
                         <label class="form-label" for="cabinetMonV2InvitePeople">{{ __('Monitoring invite people label') }}</label>
                         <select id="cabinetMonV2InvitePeople"
                                 class="form-select"
@@ -55,9 +55,22 @@
                             <a href="{{ route('profile.index') }}#team">{{ __('My team') }}</a>
                         </p>
                     </div>
+
+                    <div data-mon-invite-roster-wrap class="d-none">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <label class="form-label mb-0">{{ __('Monitoring invite roster label') }}</label>
+                            <div class="cabinet-mon-v2-invite-roster-bulk d-flex align-items-center gap-2">
+                                <span class="small text-secondary text-nowrap">{{ __('Monitoring invite roster bulk') }}</span>
+                                <select id="cabinetMonV2InviteBulkStatus" class="form-select form-select-sm" aria-label="{{ __('Monitoring invite roster bulk') }}">
+                                    {{-- роли подставляются при открытии --}}
+                                </select>
+                            </div>
+                        </div>
+                        <div id="cabinetMonV2InviteRoster" class="cabinet-mon-v2-invite-roster"></div>
+                    </div>
                 </div>
 
-                <div class="mt-3">
+                <div class="mt-3" data-mon-invite-status-single>
                     <label class="form-label" for="cabinetMonV2InviteStatus">{{ __('User status') }}</label>
                     <select id="cabinetMonV2InviteStatus" class="form-select" name="status">
                         {{-- роли подставляются при открытии из /monitoring/get-user-status-options --}}

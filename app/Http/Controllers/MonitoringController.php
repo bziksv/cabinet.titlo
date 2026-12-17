@@ -123,15 +123,38 @@ class MonitoringController extends Controller
         $currentUser = $this->user;
         $currentId = (int) ($currentUser['id'] ?? 0);
 
+        $defaultRole = (string) $request->input('status');
+        $roleByUserId = [];
+
+        $invites = $request->input('invites', []);
+        if (is_array($invites) && $invites !== []) {
+            foreach ($invites as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $uid = (int) ($row['user_id'] ?? $row['id'] ?? 0);
+                if ($uid < 1 || $uid === $currentId) {
+                    continue;
+                }
+                $roleByUserId[$uid] = (string) ($row['status'] ?? $defaultRole);
+            }
+        }
+
         $userIds = $request->input('user_ids', []);
         if (! is_array($userIds)) {
             $userIds = [];
         }
         $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        foreach ($userIds as $uid) {
+            if ($uid < 1 || $uid === $currentId || isset($roleByUserId[$uid])) {
+                continue;
+            }
+            $roleByUserId[$uid] = $defaultRole;
+        }
 
-        if ($userIds !== []) {
+        if ($roleByUserId !== []) {
             $users = User::query()
-                ->whereIn('id', $userIds)
+                ->whereIn('id', array_keys($roleByUserId))
                 ->where('id', '!=', $currentId)
                 ->get();
         } else {
@@ -141,6 +164,9 @@ class MonitoringController extends Controller
                 ->whereIn('email', $emails)
                 ->where('id', '!=', $currentId)
                 ->get();
+            foreach ($users as $u) {
+                $roleByUserId[(int) $u->id] = $defaultRole;
+            }
         }
 
         if ($users->isEmpty()) {
@@ -148,11 +174,12 @@ class MonitoringController extends Controller
         }
 
         $id = (int) $request->input('id');
-        $roleName = (string) $request->input('status');
-        $statusCode = \App\Support\MonitoringPermissionsCatalog::statusCodeForRole($roleName);
-        $statusId = MonitoringProjectUserStatusController::getIdStatusByCode($statusCode);
 
         foreach ($users as $user) {
+            $roleName = (string) ($roleByUserId[(int) $user->id] ?? $defaultRole);
+            $statusCode = \App\Support\MonitoringPermissionsCatalog::statusCodeForRole($roleName);
+            $statusId = MonitoringProjectUserStatusController::getIdStatusByCode($statusCode);
+
             $existing = $user->monitoringProjects()->find($id);
 
             if ($existing === null) {

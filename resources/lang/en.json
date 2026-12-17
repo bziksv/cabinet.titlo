@@ -1019,5 +1019,7 @@
     "Monitoring invite whole team placeholder": "Select a team…",
     "Monitoring invite whole team hint": "Invites every member of the selected teams at once.",
     "Monitoring invite people label": "Individual people",
-    "Monitoring invite people placeholder": "Name or email…"
+    "Monitoring invite people placeholder": "Name or email…",
+    "Monitoring invite roster label": "People to invite",
+    "Monitoring invite roster bulk": "Role for all:"
 }

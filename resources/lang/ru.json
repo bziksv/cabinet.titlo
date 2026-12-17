@@ -6990,5 +6990,7 @@
     "Monitoring invite whole team placeholder": "Выберите команду…",
     "Monitoring invite whole team hint": "Добавит всех участников выбранных команд сразу.",
     "Monitoring invite people label": "Отдельные люди",
-    "Monitoring invite people placeholder": "Имя или email…"
+    "Monitoring invite people placeholder": "Имя или email…",
+    "Monitoring invite roster label": "Кого приглашаем",
+    "Monitoring invite roster bulk": "Всем роль:"
 }

@@ -210,19 +210,37 @@
             }
 
             let inviteMetaCache = null;
+            let roleOptionsCache = [];
+            /** @type {Object.<string, string>} userId -> role */
+            let rosterRoles = {};
             const select2Ready = { teams: false, people: false };
 
             function inviteMode() {
                 return String($modal.find('input[name="cabinet_mon_invite_mode"]:checked').val() || 'email');
             }
 
+            function defaultRoleValue() {
+                const selected = roleOptionsCache.find(function (o) {
+                    return !!o.selected;
+                });
+                if (selected) {
+                    return selected.val || selected.name || '';
+                }
+                const first = roleOptionsCache[0];
+                return first ? first.val || first.name || '' : '';
+            }
+
             function setInviteMode(mode) {
                 const isTeam = mode === 'team';
                 $modal.find('[data-mon-invite-pane="email"]').toggleClass('d-none', isTeam);
                 $modal.find('[data-mon-invite-pane="team"]').toggleClass('d-none', !isTeam);
+                $modal.find('[data-mon-invite-status-single]').toggleClass('d-none', isTeam);
                 if (isTeam) {
                     ensureSelect2('teams');
                     ensureSelect2('people');
+                    rebuildRoster();
+                } else {
+                    $modal.find('[data-mon-invite-roster-wrap]').addClass('d-none');
                 }
             }
 
@@ -253,18 +271,25 @@
                 select2Ready[kind] = true;
             }
 
-            function fillRoleOptions(options) {
-                const $status = $('#cabinetMonV2InviteStatus');
-                $status.empty();
-                (options || []).forEach(function (opt) {
-                    $status.append(
+            function appendRoleOptions($select, selectedVal) {
+                $select.empty();
+                const pick = selectedVal || defaultRoleValue();
+                (roleOptionsCache || []).forEach(function (opt) {
+                    const val = opt.val || opt.name || '';
+                    $select.append(
                         $('<option/>', {
-                            value: opt.val || opt.name || '',
+                            value: val,
                             text: opt.text || opt.title || opt.name || '',
-                            selected: !!opt.selected,
+                            selected: val === pick,
                         })
                     );
                 });
+            }
+
+            function fillRoleOptions(options) {
+                roleOptionsCache = options || [];
+                appendRoleOptions($('#cabinetMonV2InviteStatus'));
+                appendRoleOptions($('#cabinetMonV2InviteBulkStatus'));
             }
 
             function fillInviteLists(meta) {
@@ -281,12 +306,10 @@
                 $people.empty();
 
                 teams.forEach(function (t) {
-                    const ids = (t.member_ids || []).join(',');
                     $teams.append(
                         $('<option/>', {
                             value: String(t.id),
                             text: t.label || t.title || String(t.id),
-                            'data-member-ids': ids,
                         })
                     );
                 });
@@ -307,22 +330,95 @@
                     ensureSelect2('teams');
                     ensureSelect2('people');
                 }
+                rebuildRoster();
             }
 
-            function collectTeamMemberIds() {
-                const ids = [];
-                const selected = $('#cabinetMonV2InviteTeams').val() || [];
-                const metaTeams = (inviteMetaCache && inviteMetaCache.teams) || [];
-                const byId = {};
-                metaTeams.forEach(function (t) {
-                    byId[String(t.id)] = t.member_ids || [];
+            function peopleById() {
+                const map = {};
+                ((inviteMetaCache && inviteMetaCache.people) || []).forEach(function (p) {
+                    map[String(p.id)] = p;
                 });
-                selected.forEach(function (tid) {
-                    (byId[String(tid)] || []).forEach(function (uid) {
-                        ids.push(parseInt(uid, 10));
+                return map;
+            }
+
+            function collectSelectedUserIds() {
+                const ids = [];
+                const seen = {};
+                const metaTeams = (inviteMetaCache && inviteMetaCache.teams) || [];
+                const teamMembers = {};
+                metaTeams.forEach(function (t) {
+                    teamMembers[String(t.id)] = t.member_ids || [];
+                });
+                ($('#cabinetMonV2InviteTeams').val() || []).forEach(function (tid) {
+                    (teamMembers[String(tid)] || []).forEach(function (uid) {
+                        const n = parseInt(uid, 10);
+                        if (!n || seen[n]) {
+                            return;
+                        }
+                        seen[n] = true;
+                        ids.push(n);
                     });
                 });
+                ($('#cabinetMonV2InvitePeople').val() || []).forEach(function (v) {
+                    const n = parseInt(v, 10);
+                    if (!n || seen[n]) {
+                        return;
+                    }
+                    seen[n] = true;
+                    ids.push(n);
+                });
                 return ids;
+            }
+
+            function rebuildRoster() {
+                const $wrap = $modal.find('[data-mon-invite-roster-wrap]');
+                const $roster = $('#cabinetMonV2InviteRoster');
+                if (inviteMode() !== 'team') {
+                    $wrap.addClass('d-none');
+                    $roster.empty();
+                    return;
+                }
+
+                const ids = collectSelectedUserIds();
+                const map = peopleById();
+                const keep = {};
+                ids.forEach(function (uid) {
+                    keep[String(uid)] = true;
+                    if (!rosterRoles[String(uid)]) {
+                        rosterRoles[String(uid)] = defaultRoleValue();
+                    }
+                });
+                Object.keys(rosterRoles).forEach(function (k) {
+                    if (!keep[k]) {
+                        delete rosterRoles[k];
+                    }
+                });
+
+                $roster.empty();
+                if (!ids.length) {
+                    $wrap.addClass('d-none');
+                    return;
+                }
+
+                $wrap.removeClass('d-none');
+                ids.forEach(function (uid) {
+                    const p = map[String(uid)] || {};
+                    const label = p.label || p.email || String(uid);
+                    const $row = $('<div/>', { class: 'cabinet-mon-v2-invite-roster__row' });
+                    $row.append(
+                        $('<div/>', {
+                            class: 'cabinet-mon-v2-invite-roster__who',
+                            text: label,
+                        })
+                    );
+                    const $sel = $('<select/>', {
+                        class: 'form-select form-select-sm cabinet-mon-v2-invite-roster__role',
+                        'data-user-id': String(uid),
+                    });
+                    appendRoleOptions($sel, rosterRoles[String(uid)]);
+                    $row.append($sel);
+                    $roster.append($row);
+                });
             }
 
             function loadInviteMeta() {
@@ -346,12 +442,37 @@
                 setInviteMode(inviteMode());
             });
 
+            $modal.on('change', '#cabinetMonV2InviteTeams, #cabinetMonV2InvitePeople', function () {
+                rebuildRoster();
+            });
+
+            $modal.on('change', '#cabinetMonV2InviteRoster .cabinet-mon-v2-invite-roster__role', function () {
+                const uid = String($(this).data('user-id') || '');
+                if (uid) {
+                    rosterRoles[uid] = String($(this).val() || '');
+                }
+            });
+
+            $modal.on('change', '#cabinetMonV2InviteBulkStatus', function () {
+                const role = String($(this).val() || '');
+                $('#cabinetMonV2InviteRoster .cabinet-mon-v2-invite-roster__role').each(function () {
+                    const uid = String($(this).data('user-id') || '');
+                    $(this).val(role);
+                    if (uid) {
+                        rosterRoles[uid] = role;
+                    }
+                });
+            });
+
             $modal.on('hidden.bs.modal', function () {
                 destroySelect2('teams');
                 destroySelect2('people');
+                rosterRoles = {};
                 $('#cabinetMonV2InviteEmail').val('');
                 $('#cabinetMonV2InviteTeams').val(null);
                 $('#cabinetMonV2InvitePeople').val(null);
+                $('#cabinetMonV2InviteRoster').empty();
+                $modal.find('[data-mon-invite-roster-wrap]').addClass('d-none');
                 $('#cabinetMonV2InviteProjectId').val('');
                 $('#cabinetMonInviteModeEmail').prop('checked', true);
                 setInviteMode('email');
@@ -359,33 +480,30 @@
 
             $('#cabinetMonV2InviteSubmit').on('click', function () {
                 const projectId = $('#cabinetMonV2InviteProjectId').val();
-                const status = $('#cabinetMonV2InviteStatus').val() || '';
                 const mode = inviteMode();
                 const $btn = $(this);
                 if (!projectId) {
                     return;
                 }
 
-                const payload = { id: projectId, status: status };
+                const payload = { id: projectId };
                 if (mode === 'team') {
-                    const fromTeams = collectTeamMemberIds();
-                    const fromPeople = ($('#cabinetMonV2InvitePeople').val() || []).map(function (v) {
-                        return parseInt(v, 10);
-                    });
-                    const ids = [];
-                    const seen = {};
-                    fromTeams.concat(fromPeople).forEach(function (uid) {
-                        if (!uid || seen[uid]) {
+                    const invites = [];
+                    $('#cabinetMonV2InviteRoster .cabinet-mon-v2-invite-roster__role').each(function () {
+                        const uid = parseInt($(this).data('user-id'), 10);
+                        if (!uid) {
                             return;
                         }
-                        seen[uid] = true;
-                        ids.push(uid);
+                        invites.push({
+                            user_id: uid,
+                            status: String($(this).val() || ''),
+                        });
                     });
-                    if (!ids.length) {
+                    if (!invites.length) {
                         toastr.error(@json(__('Monitoring invite pick users')));
                         return;
                     }
-                    payload.user_ids = ids;
+                    payload.invites = invites;
                 } else {
                     const email = String($('#cabinetMonV2InviteEmail').val() || '').trim();
                     if (!email) {
@@ -393,6 +511,7 @@
                         return;
                     }
                     payload.email = email;
+                    payload.status = $('#cabinetMonV2InviteStatus').val() || '';
                 }
 
                 $btn.prop('disabled', true);
