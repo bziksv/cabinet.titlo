@@ -293,9 +293,6 @@
                             if ($section['source_status'] === 'manual') {
                                 $cls = $originKind === 'auto' ? 'is-auto' : 'is-manual';
                             }
-                            if ($originKind === 'titlo' && !$isDev && !$dead) {
-                                $cls = 'is-titlo';
-                            }
                             $badgeText = __('Connected');
                             if ($originKind === 'auto') {
                                 $badgeText = __('Auto');

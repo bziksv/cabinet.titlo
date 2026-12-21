@@ -557,11 +557,6 @@
     border-color: color-mix(in srgb, var(--sr-ok) 18%, #e2e8f0);
 }
 
-.cabinet-sr-section-chip.is-titlo {
-    background: color-mix(in srgb, #1e3a5f 5%, #fff);
-    border-color: color-mix(in srgb, #1e3a5f 16%, #e2e8f0);
-}
-
 .cabinet-sr-section-chip.is-manual {
     background: color-mix(in srgb, var(--sr-accent) 6%, #fff);
     border-color: color-mix(in srgb, var(--sr-accent) 16%, #e2e8f0);
@@ -611,10 +606,6 @@
 
 .cabinet-sr-section-chip.is-ok .cabinet-sr-section-chip__badge {
     color: var(--sr-ok);
-}
-
-.cabinet-sr-section-chip.is-titlo .cabinet-sr-section-chip__badge {
-    color: #1e3a5f;
 }
 
 .cabinet-sr-section-chip.is-manual .cabinet-sr-section-chip__badge {
