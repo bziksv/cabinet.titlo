@@ -7056,5 +7056,7 @@
     "Share in TOP-10": "Доля в ТОП-10",
     "Total queries": "Всего запросов",
     "Landing pages from ads": "Страницы входа из рекламы",
-    "Landing pages from ads hint": "Страница, на которую посетитель попал по объявлению."
+    "Landing pages from ads hint": "Страница, на которую посетитель попал по объявлению.",
+    "position": "место",
+    "positions": "позиции"
 }

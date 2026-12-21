@@ -15,22 +15,23 @@
         'paid' => $billing['paid'] ?? null,
         'budget' => $billing['budget'] ?? null,
     ];
+    $pdLabels = [
+        'query' => __('Query'),
+        'move' => $fromLabel . ' → ' . $toLabel,
+        'days10' => __('Days in TOP-10'),
+        'rate' => __('Daily rate'),
+        'paid' => __('Accrued'),
+        'page' => __('Page'),
+        'empty' => __('No queries match the filter'),
+        'shown' => __('Queries shown'),
+        'unchanged' => __('No change'),
+        'place' => __('position'),
+        'of' => __('of'),
+        'download' => __('positions'),
+    ];
 @endphp
 <dialog class="cabinet-sr-pd" id="sr-pd" aria-labelledby="sr-pd-title"
-        data-pd-labels='@json([
-            "query" => __("Query"),
-            "move" => $fromLabel . " → " . $toLabel,
-            "days10" => __("Days in TOP-10"),
-            "rate" => __("Daily rate"),
-            "paid" => __("Accrued"),
-            "page" => __("Page"),
-            "empty" => __("No queries match the filter"),
-            "shown" => __("Queries shown"),
-            "unchanged" => __("No change"),
-            "place" => __("position"),
-            "of" => __("of"),
-            "download" => __("positions"),
-        ])'>
+        data-pd-labels='@json($pdLabels)'>
     <div class="cabinet-sr-pd__wrap">
         <div class="cabinet-sr-pd__top">
             <div>
