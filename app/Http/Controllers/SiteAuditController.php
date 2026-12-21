@@ -1673,6 +1673,7 @@ class SiteAuditController extends Controller
             'crawl_speed' => 'nullable|string|in:' . implode(',', array_keys(config('site_audit.speed_presets', ['normal' => []]))),
             'concurrency' => 'nullable|integer|min:1',
             'pages_limit' => 'nullable|integer|min:1',
+            'checklist_sync' => 'nullable|boolean',
         ]);
 
         // Что не передано — берём из сохранённого расписания, затем из настроек проекта.
@@ -1705,10 +1706,21 @@ class SiteAuditController extends Controller
             return response()->json(['error' => 'limit', 'message' => $e->getMessage()], 422);
         }
 
+        // Ответ на вопрос при запуске храним на самой проверке: синк идёт после её окончания.
+        // В настройки проекта и расписания эту метку не пишем.
+        $syncChecklist = $request->boolean('checklist_sync');
+        $progress = is_array($crawl->progress_json) ? $crawl->progress_json : [];
+        $progress['checklist_sync'] = $syncChecklist;
+        $crawl->progress_json = $progress;
+        $crawl->save();
+
         $waiting = $crawl->status === SiteAuditCrawl::STATUS_QUEUED_WAIT;
         $message = $waiting
             ? 'Проверка #' . $crawl->id . ' в очереди — прогресс в истории проверок.'
             : 'Проверка #' . $crawl->id . ' запущена. Прогресс — в истории проверок.';
+        $message .= $syncChecklist
+            ? ' Задачи в чеклист добавятся после окончания проверки.'
+            : ' Задачи в чеклист добавляться не будут.';
         if ($waiting) {
             $block = SiteAuditGlobalCap::blockingActiveSummary((int) $owner->id, (int) $crawl->id);
             if ($block) {

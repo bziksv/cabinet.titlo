@@ -18,6 +18,9 @@
     var textEl = null;
     var okBtn = null;
     var cancelBtn = null;
+    var checkWrap = null;
+    var checkInput = null;
+    var checkLabel = null;
     var pending = null;
     var bound = false;
 
@@ -33,6 +36,9 @@
         textEl = modalEl.querySelector('[data-cabinet-confirm-text]');
         okBtn = modalEl.querySelector('[data-cabinet-confirm-ok]');
         cancelBtn = modalEl.querySelector('[data-cabinet-confirm-cancel]');
+        checkWrap = modalEl.querySelector('[data-cabinet-confirm-check]');
+        checkInput = document.getElementById('cabinet-confirm-check');
+        checkLabel = modalEl.querySelector('[data-cabinet-confirm-check-label]');
         return true;
     }
 
@@ -77,7 +83,8 @@
                 pending = null;
                 hideBs();
                 if (action && typeof action.onConfirm === 'function') {
-                    action.onConfirm();
+                    var checked = !!(checkWrap && !checkWrap.hidden && checkInput && checkInput.checked);
+                    action.onConfirm({ checked: checked });
                 }
             });
         }
@@ -100,7 +107,7 @@
         if (!ensureEls()) {
             var ok = global.confirm(opts.text || opts.title || 'Подтвердить?');
             if (ok && typeof opts.onConfirm === 'function') {
-                opts.onConfirm();
+                opts.onConfirm({ checked: !!(opts.checkbox && opts.checkbox.checked) });
             } else if (!ok && typeof opts.onCancel === 'function') {
                 opts.onCancel();
             }
@@ -120,6 +127,21 @@
         }
         if (cancelBtn && opts.cancelLabel) {
             cancelBtn.textContent = opts.cancelLabel;
+        }
+        if (checkWrap && checkInput) {
+            if (opts.checkbox) {
+                checkWrap.hidden = false;
+                checkInput.checked = !!opts.checkbox.checked;
+                if (checkLabel) {
+                    checkLabel.textContent = opts.checkbox.label || '';
+                }
+            } else {
+                checkWrap.hidden = true;
+                checkInput.checked = false;
+                if (checkLabel) {
+                    checkLabel.textContent = '';
+                }
+            }
         }
         showBs();
     }

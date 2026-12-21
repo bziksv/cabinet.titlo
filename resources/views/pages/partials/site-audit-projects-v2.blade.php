@@ -87,6 +87,9 @@
             $maxPages = max(1, (int) \App\Support\SiteAuditLimits::pagesPerCrawlLimit($project->user));
             $projectCanSchedule = $project->user && \App\SiteAuditSchedule::allowedForUser($project->user);
             $hasManage = !empty($teamAccessReady) || $sch || $projectCanSchedule;
+            $runChecklistLink = ($checklistLinksByProject ?? collect())->get($project->id);
+            $runChecklistBoard = $runChecklistLink ? $runChecklistLink->checklistProject : null;
+            $runChecklistLinked = $runChecklistLink && $runChecklistBoard && $runChecklistBoard->status !== 'archived';
         @endphp
         <article class="cabinet-sa-site" data-sa-project-card>
             <div class="cabinet-sa-site__row">
@@ -129,7 +132,9 @@
                                 data-sa-run-domain="{{ $project->domain }}"
                                 data-sa-run-speed="{{ $schSpeed }}"
                                 data-sa-run-conc="{{ min($schConc, $maxConc) }}"
-                                data-sa-run-limit="{{ min($schPages, $maxPages) }}">
+                                data-sa-run-limit="{{ min($schPages, $maxPages) }}"
+                                data-sa-run-checklist="{{ $runChecklistLinked ? '1' : '0' }}"
+                                data-sa-run-checklist-on="{{ $runChecklistLinked && $runChecklistLink->enabled ? '1' : '0' }}">
                             <i class="bi bi-play-fill" aria-hidden="true"></i> Запустить сейчас
                         </button>
                         <span class="small text-danger" data-sa-run-status role="status" aria-live="polite"></span>

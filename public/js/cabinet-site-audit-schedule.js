@@ -128,11 +128,22 @@
             + ', потоков: ' + settings.concurrency
             + (settings.pages_limit ? ', лимит страниц: ' + formatNum(settings.pages_limit) : '')
             + '. Настройки взяты из «Команда и расписание». Дата следующего автозапуска не изменится.';
-        var launch = function () {
+        var checklistLinked = button.getAttribute('data-sa-run-checklist') === '1';
+        var checklistForm = card && card.querySelector('[data-sa-settings-form]');
+        var checklistToggle = checklistForm && checklistForm.querySelector('[name="checklist[enabled]"]');
+        var checklistDefault = checklistLinked && (checklistToggle
+            ? checklistToggle.checked
+            : button.getAttribute('data-sa-run-checklist-on') === '1');
+        if (!checklistLinked) {
+            text += ' Доска чеклиста не привязана, задачи не добавятся.';
+        }
+        var launch = function (choice) {
+            var syncChecklist = checklistLinked && !!(choice && choice.checked);
             var token = document.querySelector('meta[name="csrf-token"]');
             var data = new FormData();
             data.set('crawl_speed', settings.crawl_speed);
             data.set('concurrency', settings.concurrency);
+            data.set('checklist_sync', syncChecklist ? '1' : '0');
             if (settings.pages_limit) data.set('pages_limit', settings.pages_limit);
             button.disabled = true;
             var label = button.innerHTML;
@@ -196,9 +207,16 @@
             });
         };
         if (window.CabinetConfirm && typeof window.CabinetConfirm.show === 'function') {
-            window.CabinetConfirm.show({ title: 'Запуск проверки', text: text, okLabel: 'Запустить', onConfirm: launch });
+            var confirmOpts = { title: 'Запуск проверки', text: text, okLabel: 'Запустить', onConfirm: launch };
+            if (checklistLinked) {
+                confirmOpts.checkbox = {
+                    label: 'После проверки добавить задачи в SEO-чеклист',
+                    checked: checklistDefault
+                };
+            }
+            window.CabinetConfirm.show(confirmOpts);
         } else {
-            launch();
+            launch({ checked: checklistDefault });
         }
     });
 }());

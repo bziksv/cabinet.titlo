@@ -59,6 +59,17 @@ class SiteAuditChecklistSyncService
             return array_merge($base, ['skipped' => true, 'reason' => 'crawl_not_done']);
         }
 
+        $progress = is_array($crawl->progress_json) ? $crawl->progress_json : [];
+        $runChoice = array_key_exists('checklist_sync', $progress) ? (bool) $progress['checklist_sync'] : null;
+        // Ручной «Запустить сейчас» пишет свой ответ. Расписание этой метки не ставит
+        // и по-прежнему смотрит на галку «Автозадачи в SEO-чеклист».
+        if ($runChoice === false && ! $force) {
+            return array_merge($base, ['skipped' => true, 'reason' => 'checklist_sync_declined']);
+        }
+        if ($runChoice === true) {
+            $force = true;
+        }
+
         /** @var SiteAuditChecklistLink|null $link */
         $link = SiteAuditChecklistLink::query()
             ->where('site_audit_project_id', (int) $crawl->project_id)

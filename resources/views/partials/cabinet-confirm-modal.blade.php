@@ -8,6 +8,10 @@
             </div>
             <div class="modal-body">
                 <p class="mb-0" data-cabinet-confirm-text></p>
+                <div class="form-check mt-3" data-cabinet-confirm-check hidden>
+                    <input class="form-check-input" type="checkbox" id="cabinet-confirm-check">
+                    <label class="form-check-label" for="cabinet-confirm-check" data-cabinet-confirm-check-label></label>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-cabinet-confirm-cancel>Отмена</button>
