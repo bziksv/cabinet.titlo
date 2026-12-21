@@ -2088,7 +2088,7 @@
                 @if($workDoneItems !== [])
                     <ul class="cabinet-sr-bullets cabinet-sr-plan">
                         @foreach($workDoneItems as $item)
-                            <li>{{ $item['title'] ?? '—' }}</li>
+                            @include('pages.partials.seo-reports-work-item', ['item' => $item])
                         @endforeach
                     </ul>
                 @endif
@@ -2116,7 +2116,7 @@
                 @if($workPlanItems !== [])
                     <ul class="cabinet-sr-bullets cabinet-sr-plan">
                         @foreach($workPlanItems as $item)
-                            <li>{{ $item['title'] ?? '—' }}</li>
+                            @include('pages.partials.seo-reports-work-item', ['item' => $item])
                         @endforeach
                     </ul>
                 @endif

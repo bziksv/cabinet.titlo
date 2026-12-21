@@ -212,6 +212,10 @@ class SeoReportDocxBuilder
             $paras[] = $this->p('Выполненные работы', 'h1');
             foreach ($workDoneItems as $item) {
                 $paras[] = $this->bullet((string) ($item['title'] ?? '—'));
+                $help = trim((string) ($item['client_help'] ?? ''));
+                if ($help !== '') {
+                    $paras[] = $this->p($help, 'muted');
+                }
             }
             if ($report->work_done_text) {
                 foreach ($this->lines((string) $report->work_done_text) as $line) {
@@ -224,9 +228,13 @@ class SeoReportDocxBuilder
         $workPlanItems = is_array($snapshot['work_plan']['from_checklist'] ?? null)
             ? $snapshot['work_plan']['from_checklist'] : [];
         if ($workPlanItems !== [] || $report->work_plan_text) {
-            $paras[] = $this->p('Задачи по Плану следующие:', 'h1');
+            $paras[] = $this->p('Задачи по Плану следующие', 'h1');
             foreach ($workPlanItems as $item) {
                 $paras[] = $this->bullet((string) ($item['title'] ?? '—'));
+                $help = trim((string) ($item['client_help'] ?? ''));
+                if ($help !== '') {
+                    $paras[] = $this->p($help, 'muted');
+                }
             }
             if ($report->work_plan_text) {
                 foreach ($this->lines((string) $report->work_plan_text) as $line) {

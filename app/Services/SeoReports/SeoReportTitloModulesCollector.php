@@ -210,7 +210,7 @@ class SeoReportTitloModulesCollector
     }
 
     /**
-     * @return array{closed:list<array{id:int,title:string,status:string,done_at:?string}>,plan:list<array{id:int,title:string,status:string,due_at:?string,overdue:bool}>}
+     * @return array{closed:list<array{id:int,title:string,client_help:?string,status:string,done_at:?string}>,plan:list<array{id:int,title:string,client_help:?string,status:string,due_at:?string,overdue:bool}>}
      */
     private function workListsForChecklistProject(SeoChecklistProject $project, ?Carbon $from, ?Carbon $to): array
     {
@@ -238,12 +238,15 @@ class SeoReportTitloModulesCollector
         $closed = $closedQuery
             ->orderByRaw('COALESCE(done_at, updated_at) DESC')
             ->limit(60)
-            ->get(['id', 'title', 'status', 'done_at', 'updated_at', 'parent_id', 'code', 'links_json'])
+            ->get(['id', 'title', 'client_help', 'status', 'done_at', 'updated_at', 'parent_id', 'code', 'links_json'])
             ->map(static function (SeoChecklistItem $item) {
                 $dt = $item->done_at ?: $item->updated_at;
+                $help = trim((string) ($item->client_help ?? ''));
+
                 return [
                     'id' => (int) $item->id,
                     'title' => (string) $item->title,
+                    'client_help' => $help !== '' ? $help : null,
                     'status' => (string) $item->status,
                     'done_at' => $dt ? $dt->format('Y-m-d') : null,
                     'audit' => SeoReportAuditPages::refFromItem((string) $item->code, $item->links_json),
@@ -260,7 +263,7 @@ class SeoReportTitloModulesCollector
             ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END')
             ->orderBy('due_at')
             ->orderBy('id')
-            ->get(['id', 'title', 'status', 'due_at', 'parent_id', 'code', 'links_json']);
+            ->get(['id', 'title', 'client_help', 'status', 'due_at', 'parent_id', 'code', 'links_json']);
 
         // Задачи аудита первыми: иначе шаблонные пункты с ранним сроком их затирали.
         $auditRows = [];
@@ -280,9 +283,11 @@ class SeoReportTitloModulesCollector
         $plan = [];
         foreach ($planRows as $item) {
             $due = $item->due_at;
+            $help = trim((string) ($item->client_help ?? ''));
             $plan[] = [
                 'id' => (int) $item->id,
                 'title' => (string) $item->title,
+                'client_help' => $help !== '' ? $help : null,
                 'status' => (string) $item->status,
                 'due_at' => $due ? $due->format('Y-m-d') : null,
                 'overdue' => $item->isOverdue(),

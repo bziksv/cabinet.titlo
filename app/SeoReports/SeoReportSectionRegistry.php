@@ -101,7 +101,7 @@ class SeoReportSectionRegistry
                 'mvp' => true,
             ],
             'work_plan' => [
-                'title' => 'Задачи по Плану следующие:',
+                'title' => 'Задачи по Плану следующие',
                 'hint' => 'Ближайшие задачи из SEO-чеклиста + план менеджера на следующий период.',
                 'origin' => 'SEO-чеклист Titlo + текст менеджера',
                 'origin_kind' => 'manual',

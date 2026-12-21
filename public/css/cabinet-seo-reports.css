@@ -3536,6 +3536,27 @@
     line-height: 1.45;
 }
 
+.cabinet-sr-plan__item {
+    margin-bottom: 0.65rem;
+}
+
+.cabinet-sr-plan__item.has-help {
+    margin-bottom: 0.85rem;
+}
+
+.cabinet-sr-plan__title {
+    font-weight: 600;
+    color: #0f172a;
+}
+
+.cabinet-sr-plan__help {
+    margin-top: 0.2rem;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: #64748b;
+    font-weight: 400;
+}
+
 .cabinet-sr-prose {
     font-size: 0.98rem;
     line-height: 1.6;

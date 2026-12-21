@@ -579,7 +579,12 @@
         @if($workDoneItems !== [])
             <ul class="bullets">
                 @foreach($workDoneItems as $item)
-                    <li>{{ $item['title'] ?? '—' }}</li>
+                    <li>
+                        <strong>{{ $item['title'] ?? '—' }}</strong>
+                        @if(!empty($item['client_help']))
+                            <div class="lead" style="margin:2px 0 0;">{{ $item['client_help'] }}</div>
+                        @endif
+                    </li>
                 @endforeach
             </ul>
         @endif
@@ -591,11 +596,16 @@
 
 @if($workPlanItems !== [] || $report->work_plan_text)
     <div class="section">
-        <h2>Задачи по Плану следующие:</h2>
+        <h2>Задачи по Плану следующие</h2>
         @if($workPlanItems !== [])
             <ul class="bullets">
                 @foreach($workPlanItems as $item)
-                    <li>{{ $item['title'] ?? '—' }}</li>
+                    <li>
+                        <strong>{{ $item['title'] ?? '—' }}</strong>
+                        @if(!empty($item['client_help']))
+                            <div class="lead" style="margin:2px 0 0;">{{ $item['client_help'] }}</div>
+                        @endif
+                    </li>
                 @endforeach
             </ul>
         @endif
