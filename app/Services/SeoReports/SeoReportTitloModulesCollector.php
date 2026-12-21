@@ -252,22 +252,17 @@ class SeoReportTitloModulesCollector
             ->values()
             ->all();
 
-        $horizonEnd = ($to ? $to->copy() : Carbon::now())->addDays(21)->endOfDay();
+        // В план клиенту — все открытые с «в отчёт», без отсечения по сроку:
+        // горизонт period+21 раньше выкидывал десятки отмеченных задач.
         $planRows = $project->items()
             ->where('include_in_report', true)
             ->whereIn('status', SeoChecklistItem::OPEN_STATUSES)
-            ->where(function ($q) use ($horizonEnd) {
-                $q->where(function ($q2) use ($horizonEnd) {
-                    $q2->whereNotNull('due_at')->where('due_at', '<=', $horizonEnd);
-                })->orWhereIn('status', ['doing', 'rework', 'clarify', 'review']);
-            })
             ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END')
             ->orderBy('due_at')
             ->orderBy('id')
             ->get(['id', 'title', 'status', 'due_at', 'parent_id', 'code', 'links_json']);
 
-        // Задачи аудита не должны выпадать из плана: лимит раньше отрезал их
-        // после шаблонных пунктов с более ранним сроком.
+        // Задачи аудита первыми: иначе шаблонные пункты с ранним сроком их затирали.
         $auditRows = [];
         $otherRows = [];
         foreach ($planRows as $item) {
@@ -278,8 +273,8 @@ class SeoReportTitloModulesCollector
             }
         }
         $planRows = array_merge($auditRows, $otherRows);
-        if (count($planRows) > 200) {
-            $planRows = array_slice($planRows, 0, 200);
+        if (count($planRows) > 500) {
+            $planRows = array_slice($planRows, 0, 500);
         }
 
         $plan = [];

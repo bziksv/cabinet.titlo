@@ -2,80 +2,201 @@
 <html lang="ru">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>{{ $project->domain }} — SEO Report</title>
+    <title>{{ $project->domain }} — SEO-отчёт</title>
     @php
-        $pdfBrand = \App\SeoReports\SeoReportBrandColor::normalize($project->brand_color ?: '#0f172a');
+        $pdfBrand = \App\SeoReports\SeoReportBrandColor::normalize(
+            $snapshot['cover']['agency']['brand_color'] ?? ($project->brand_color ?: '#1d4ed8')
+        );
         $pdfDomain = (string) ($project->domain ?? '');
-        $pdfLanding = static function ($value) use ($pdfDomain) {
+        $landingTitles = \App\SeoReports\SeoReportLandingTitles::forSnapshot(
+            is_array($snapshot) ? $snapshot : [],
+            $pdfDomain,
+            (int) ($project->user_id ?? 0)
+        );
+        $pdfLanding = static function ($value) use ($pdfDomain, $landingTitles) {
             $value = trim((string) ($value ?? ''));
             $href = \App\SeoReports\SeoReportLandingUrl::href($value !== '' ? $value : null, $pdfDomain);
+            $pathKey = \App\SeoReports\SeoReportLandingTitles::pathKey($value !== '' ? $value : ($href ?: ''));
+            $title = $pathKey !== '' ? ($landingTitles[$pathKey] ?? null) : null;
             if ($href) {
-                $label = e($value !== '' ? $value : $href);
+                $label = e($title ?: ($value !== '' ? $value : $href));
+                $extra = ($title && $value !== '' && $title !== $value)
+                    ? '<div class="path">' . e($value) . '</div>'
+                    : '';
 
-                return '<a href="' . e($href) . '">' . $label . '</a>';
+                return '<a href="' . e($href) . '">' . $label . '</a>' . $extra;
             }
 
-            return e($value !== '' ? $value : '—');
+            return e($title ?: ($value !== '' ? $value : '—'));
+        };
+        $fmt = static function ($v, $d = 0) {
+            return number_format((float) $v, $d, ',', ' ');
+        };
+        $deltaClass = static function ($d) {
+            if ($d === null) {
+                return '';
+            }
+
+            return ((float) $d) >= 0 ? 'up' : 'down';
+        };
+        $deltaText = static function ($d, $suffix = '%') use ($fmt) {
+            if ($d === null) {
+                return '';
+            }
+            $n = (float) $d;
+
+            return ($n > 0 ? '+' : '') . $fmt($n, 1) . $suffix;
         };
     @endphp
     <style>
+        @page { margin: 18mm 14mm 16mm; }
         body {
             font-family: DejaVu Sans, sans-serif;
             font-size: 10px;
             color: #0f172a;
-            margin: 16px 18px 20px;
-            line-height: 1.35;
+            line-height: 1.4;
         }
+        a { color: {{ $pdfBrand }}; text-decoration: none; }
+        .cover {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 5px solid {{ $pdfBrand }};
+            padding: 12px 14px 11px;
+            margin: 0 0 12px;
+        }
+        .logo { max-height: 34px; margin-bottom: 8px; }
         h1 {
-            font-size: 16px;
+            font-size: 18px;
             font-weight: bold;
             margin: 0 0 4px;
-            color: {{ $pdfBrand }};
+            color: #0f172a;
+        }
+        .meta {
+            color: #64748b;
+            font-size: 9px;
+            margin: 0;
+        }
+        .meta strong { color: #334155; font-weight: bold; }
+        .chip {
+            display: inline-block;
+            margin-top: 6px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: {{ $pdfBrand }};
+            color: #fff;
+            font-size: 8px;
+            font-weight: bold;
         }
         h2 {
-            font-size: 12px;
+            font-size: 12.5px;
             font-weight: bold;
-            margin: 14px 0 6px;
-            padding-bottom: 3px;
-            border-bottom: 2px solid {{ $pdfBrand }};
+            margin: 16px 0 7px;
+            padding: 0 0 0 9px;
+            border-left: 3px solid {{ $pdfBrand }};
+            color: #0f172a;
+            page-break-after: avoid;
         }
-        .logo { max-height: 36px; margin-bottom: 8px; }
         h3 {
             font-size: 10.5px;
             font-weight: bold;
             margin: 10px 0 4px;
+            color: #334155;
         }
-        .meta { color: #64748b; margin-bottom: 8px; font-size: 9.5px; }
-        .kpis { width: 100%; margin: 6px 0 10px; }
+        .lead {
+            color: #475569;
+            font-size: 9.5px;
+            margin: 0 0 8px;
+        }
+        .note {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 6px;
+            padding: 7px 9px;
+            margin: 0 0 8px;
+            color: #1e3a8a;
+            font-size: 9px;
+        }
+        .section { page-break-inside: avoid; margin-bottom: 4px; }
+        .kpis { width: 100%; border-collapse: separate; border-spacing: 5px 0; margin: 0 0 8px -5px; }
         .kpis td {
-            width: 16.66%;
+            width: 25%;
+            background: #f8fafc;
             border: 1px solid #e2e8f0;
-            padding: 6px 7px;
+            border-top: 3px solid {{ $pdfBrand }};
+            border-radius: 6px;
+            padding: 7px 8px;
             vertical-align: top;
         }
-        .kpi-label { color: #64748b; font-size: 8px; text-transform: uppercase; }
-        .kpi-value { font-size: 13px; font-weight: bold; margin-top: 2px; }
-        .kpi-delta { font-size: 8.5px; color: #64748b; }
-        table.data { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+        .kpi-label {
+            color: #64748b;
+            font-size: 7.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+            font-weight: bold;
+        }
+        .kpi-value {
+            font-size: 14px;
+            font-weight: bold;
+            margin-top: 2px;
+            color: #0f172a;
+        }
+        .kpi-delta { font-size: 8.5px; color: #64748b; margin-top: 1px; }
+        .up { color: #15803d; }
+        .down { color: #b91c1c; }
+        table.data {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 2px 0 8px;
+            font-size: 9px;
+        }
         table.data th, table.data td {
             text-align: left;
-            padding: 4px 6px;
+            padding: 5px 6px;
             border-bottom: 1px solid #e2e8f0;
             vertical-align: top;
         }
         table.data th {
-            color: #475569;
+            color: #64748b;
             font-weight: bold;
-            font-size: 8.5px;
+            font-size: 8px;
+            text-transform: uppercase;
             background: #f8fafc;
+            border-bottom: 1px solid #cbd5e1;
         }
-        .section { page-break-inside: avoid; margin-bottom: 8px; }
-        .prose { white-space: pre-wrap; font-size: 9.5px; }
-        .footer { margin-top: 16px; color: #94a3b8; font-size: 8px; }
-        .up { color: #15803d; }
-        .down { color: #b91c1c; }
-        ul { margin: 4px 0 8px 16px; padding: 0; }
-        li { margin-bottom: 2px; }
+        table.data tr:nth-child(even) td { background: #fafbfc; }
+        .path { color: #94a3b8; font-size: 7.5px; margin-top: 1px; }
+        .prose { white-space: pre-wrap; font-size: 9.5px; color: #334155; }
+        ul.bullets { margin: 2px 0 8px 0; padding: 0 0 0 14px; }
+        ul.bullets li { margin: 0 0 3px; }
+        .pay-grid { width: 100%; border-collapse: separate; border-spacing: 6px 0; margin: 0 0 8px -6px; }
+        .pay-grid td {
+            width: 50%;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 6px;
+            padding: 8px 9px;
+            vertical-align: top;
+        }
+        .pay-label { color: #166534; font-size: 8px; font-weight: bold; text-transform: uppercase; }
+        .pay-value { font-size: 15px; font-weight: bold; color: #14532d; margin: 2px 0 4px; }
+        .pay-meta { color: #4d7c0f; font-size: 8.5px; }
+        .bar {
+            width: 100%;
+            border-collapse: collapse;
+            height: 7px;
+            margin: 4px 0;
+        }
+        .bar td { padding: 0; height: 7px; }
+        .bar-fill { background: {{ $pdfBrand }}; height: 7px; }
+        .bar-empty { background: #e2e8f0; height: 7px; }
+        .footer {
+            margin-top: 18px;
+            padding-top: 8px;
+            border-top: 1px solid #e2e8f0;
+            color: #94a3b8;
+            font-size: 8px;
+        }
+        .agency { margin-top: 4px; color: #475569; font-size: 9px; }
     </style>
 </head>
 <body>
@@ -90,42 +211,41 @@
     $scorecard = $snapshot['scorecard'] ?? [];
     $insights = $snapshot['insights'] ?? [];
     $recommendations = $snapshot['recommendations'] ?? [];
-    $kpiGoals = $snapshot['kpi_goals'] ?? [];
-    $fmt = static function ($v, $d = 0) {
-        return number_format((float) $v, $d, ',', ' ');
-    };
+    $billing = is_array($positions['billing'] ?? null) ? $positions['billing'] : null;
+    $trafficLead = \App\SeoReports\SeoReportClientCopy::trafficLead(is_array($traffic) ? $traffic : null);
 @endphp
 
-@if(!empty($cover['agency']['logo_url']))
-    <img class="logo" src="{{ $cover['agency']['logo_url'] }}" alt="">
-@endif
-<h1>{{ $cover['title'] ?? ('SEO-отчёт · ' . $project->domain) }}</h1>
-<div class="meta">
-    {{ $project->domain }}
-    · {{ $cover['period_label'] ?? '' }}
-    @if(!empty($cover['compare_label']))
-        · сравнение: {{ $cover['compare_label'] }}
-        @if(!empty($cover['compare_baseline']['reason']))
-            ({{ $cover['compare_baseline']['reason'] }})
-        @endif
+<div class="cover">
+    @if(!empty($cover['agency']['logo_url']))
+        <img class="logo" src="{{ $cover['agency']['logo_url'] }}" alt="">
     @endif
-    · {{ $generatedAt }}
-</div>
-
-@if(!empty($cover['agency']['name']) || !empty($cover['manager']['name']))
-    <div class="meta">
-        @if(!empty($cover['agency']['name'])){{ $cover['agency']['name'] }}@endif
-        @if(!empty($cover['manager']['name']))
-            · менеджер: {{ $cover['manager']['name'] }}
-            @if(!empty($cover['manager']['phone'])) {{ $cover['manager']['phone'] }}@endif
+    <h1>{{ $cover['title'] ?? ('SEO-отчёт · ' . $project->domain) }}</h1>
+    <p class="meta">
+        <strong>{{ $project->domain }}</strong>
+        @if(!empty($cover['period_label']))
+            · {{ $cover['period_label'] }}
         @endif
-    </div>
-@endif
+        @if(!empty($cover['compare_label']))
+            · сравнение: {{ $cover['compare_label'] }}
+        @endif
+        · данные на {{ $generatedAt }}
+    </p>
+    @if(!empty($cover['agency']['name']) || !empty($cover['manager']['name']))
+        <div class="agency">
+            @if(!empty($cover['agency']['name'])){{ $cover['agency']['name'] }}@endif
+            @if(!empty($cover['manager']['name']))
+                · менеджер: {{ $cover['manager']['name'] }}
+                @if(!empty($cover['manager']['phone'])) {{ $cover['manager']['phone'] }}@endif
+            @endif
+        </div>
+    @endif
+    <div class="chip">SEO-отчёт Titlo</div>
+</div>
 
 @if(!empty($scorecard))
     <table class="kpis">
         <tr>
-            @foreach(array_slice($scorecard, 0, 6) as $card)
+            @foreach(array_slice($scorecard, 0, 4) as $card)
                 <td>
                     <div class="kpi-label">{{ $card['label'] }}</div>
                     <div class="kpi-value">{{ $card['value'] }}</div>
@@ -140,15 +260,130 @@
 
 @if($report->summary_text || !empty($insights))
     <div class="section">
-        <h2>Резюме</h2>
+        <h2>Резюме и выводы</h2>
         @if($report->summary_text)
-            <div class="prose">{{ $report->summary_text }}</div>
+            <div class="prose">{{ \App\SeoReports\SeoReportMetrikaLabels::localizeText((string) $report->summary_text) }}</div>
         @else
-            <ul>
+            <ul class="bullets">
                 @foreach($insights as $b)
-                    <li>{{ $b }}</li>
+                    <li>{{ \App\SeoReports\SeoReportMetrikaLabels::localizeText((string) $b) }}</li>
                 @endforeach
             </ul>
+        @endif
+    </div>
+@endif
+
+@if(is_array($billing))
+    @php
+        $billBudget = (float) ($billing['budget'] ?? 0);
+        $billPaid = (float) ($billing['paid'] ?? 0);
+        $billPct = $billBudget > 0 ? min(100, round(100 * $billPaid / $billBudget)) : 0;
+        $billWords = max(1, (int) ($billing['words'] ?? 0));
+        $billTop = (int) ($billing['top10_now'] ?? 0);
+        $billTopPct = round(100 * $billTop / $billWords, 1);
+        $billEngine = trim(($billing['engine'] ?? '') === 'yandex' ? 'Яндекса' : (string) ($billing['engine'] ?? ''));
+        $billRegion = trim((string) ($billing['region'] ?? ''));
+    @endphp
+    <div class="section">
+        <h2>Оплата за ТОП-10</h2>
+        <p class="lead">
+            {{ __('TOP-10 payment rule', [
+                'engine' => $billEngine !== '' ? $billEngine : __('search engine'),
+                'region' => $billRegion !== '' ? $billRegion : __('the selected region'),
+            ]) }}
+            <strong>{{ $fmt($billBudget) }} ₽</strong>.
+        </p>
+        <table class="pay-grid">
+            <tr>
+                <td>
+                    <div class="pay-label">{{ __('TOP-10 payment for period') }}</div>
+                    <div class="pay-value">{{ $fmt($billPaid) }} ₽</div>
+                    <table class="bar"><tr>
+                        <td class="bar-fill" style="width: {{ max(1, $billPct) }}%;"></td>
+                        <td class="bar-empty" style="width: {{ max(0, 100 - $billPct) }}%;"></td>
+                    </tr></table>
+                    <div class="pay-meta">{{ $fmt($billPct) }}% {{ __('of month limit') }}</div>
+                </td>
+                <td>
+                    <div class="pay-label">{{ __('Queries in TOP-10 now') }}</div>
+                    <div class="pay-value">{{ $fmt($billTop) }} из {{ $fmt($billing['words'] ?? 0) }}</div>
+                    <table class="bar"><tr>
+                        <td class="bar-fill" style="width: {{ max(1, min(100, $billTopPct)) }}%;"></td>
+                        <td class="bar-empty" style="width: {{ max(0, 100 - min(100, $billTopPct)) }}%;"></td>
+                    </tr></table>
+                    <div class="pay-meta">{{ $fmt($billTopPct, 1) }}% · {{ __('Payment now') }} — {{ $fmt($billing['now_pay'] ?? 0) }} ₽ {{ __('per day') }}</div>
+                </td>
+            </tr>
+        </table>
+        <table class="kpis">
+            <tr>
+                <td>
+                    <div class="kpi-label">{{ __('Days in TOP-10') }}</div>
+                    <div class="kpi-value">{{ $fmt($billing['days10'] ?? 0) }}</div>
+                </td>
+                <td>
+                    <div class="kpi-label">{{ __('Average per day') }}</div>
+                    <div class="kpi-value">{{ $fmt($billing['avg_day'] ?? 0) }} ₽</div>
+                </td>
+                <td>
+                    <div class="kpi-label">{{ __('Month limit') }}</div>
+                    <div class="kpi-value">{{ $fmt($billBudget) }} ₽</div>
+                </td>
+            </tr>
+        </table>
+    </div>
+@endif
+
+@if(is_array($positions))
+    <div class="section">
+        <h2>Позиции</h2>
+        @php $sum = $positions['summary'] ?? []; $dyn = $positions['dynamics'] ?? []; @endphp
+        <table class="kpis">
+            <tr>
+                @foreach(['top3' => 'ТОП-3', 'top10' => 'ТОП-10', 'top100' => 'ТОП-100'] as $k => $label)
+                    <td>
+                        <div class="kpi-label">{{ $label }}</div>
+                        <div class="kpi-value">{{ $sum[$k] ?? '—' }}</div>
+                    </td>
+                @endforeach
+                <td>
+                    <div class="kpi-label">Динамика</div>
+                    <div class="kpi-value"><span class="up">↑{{ (int) ($dyn['improved'] ?? 0) }}</span> <span class="down">↓{{ (int) ($dyn['worsened'] ?? 0) }}</span></div>
+                </td>
+            </tr>
+        </table>
+
+        @if(!empty($positions['phrases']['improved']))
+            <h3>Рост позиций</h3>
+            <table class="data">
+                <thead><tr><th>Запрос</th><th>Было</th><th>Стало</th><th>URL</th></tr></thead>
+                <tbody>
+                @foreach(array_slice($positions['phrases']['improved'], 0, 12) as $row)
+                    <tr>
+                        <td>{{ $row['query'] }}</td>
+                        <td>{{ $row['pos_from'] }}</td>
+                        <td class="up">{{ $row['pos_to'] }}</td>
+                        <td>{!! $pdfLanding($row['url'] ?? null) !!}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        @if(!empty($positions['phrases']['worsened']))
+            <h3>Падение позиций</h3>
+            <table class="data">
+                <thead><tr><th>Запрос</th><th>Было</th><th>Стало</th></tr></thead>
+                <tbody>
+                @foreach(array_slice($positions['phrases']['worsened'], 0, 12) as $row)
+                    <tr>
+                        <td>{{ $row['query'] }}</td>
+                        <td>{{ $row['pos_from'] }}</td>
+                        <td class="down">{{ $row['pos_to'] }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
         @endif
     </div>
 @endif
@@ -156,9 +391,18 @@
 @if(is_array($traffic))
     <div class="section">
         <h2>Трафик</h2>
+        @if(!empty($traffic['exclude_direct']))
+            <div class="note">
+                <strong>{{ __('Direct visits are excluded from traffic stats') }}</strong>
+                {{ __('Direct visits exclusion hint') }}
+            </div>
+        @endif
+        @if($trafficLead)
+            <p class="lead">{{ $trafficLead }}</p>
+        @endif
         <table class="kpis">
             <tr>
-                @foreach(['visits' => 'Визиты', 'users' => 'Пользователи', 'bounce_rate' => 'Отказы'] as $metric => $label)
+                @foreach(['users' => 'Посетители', 'visits' => (!empty($traffic['exclude_direct']) ? 'Визиты без прямых' : 'Визиты'), 'pageviews' => 'Просмотры', 'bounce_rate' => 'Отказы'] as $metric => $label)
                     @php $kpi = $traffic['kpis'][$metric] ?? null; @endphp
                     <td>
                         <div class="kpi-label">{{ $label }}</div>
@@ -169,10 +413,8 @@
                                 —
                             @endif
                         </div>
-                        @if($kpi && $kpi['delta_pct'] !== null)
-                            <div class="kpi-delta {{ $kpi['delta_pct'] >= 0 ? 'up' : 'down' }}">
-                                {{ $kpi['delta_pct'] > 0 ? '+' : '' }}{{ $fmt($kpi['delta_pct'], 1) }}%
-                            </div>
+                        @if($kpi && ($kpi['delta_pct'] ?? null) !== null)
+                            <div class="kpi-delta {{ $deltaClass($kpi['delta_pct']) }}">{{ $deltaText($kpi['delta_pct']) }}</div>
                         @endif
                     </td>
                 @endforeach
@@ -182,14 +424,7 @@
         @if(!empty($traffic['channels']))
             <h3>Каналы</h3>
             <table class="data">
-                <thead>
-                <tr>
-                    <th>Канал</th>
-                    <th>Визиты</th>
-                    <th>Отказы</th>
-                    <th>Глубина</th>
-                </tr>
-                </thead>
+                <thead><tr><th>Канал</th><th>Визиты</th><th>Отказы</th><th>Глубина</th></tr></thead>
                 <tbody>
                 @foreach(array_slice($traffic['channels'], 0, 12) as $row)
                     <tr>
@@ -206,24 +441,14 @@
         @if(!empty($traffic['search']['engines']))
             <h3>Поисковые системы</h3>
             <table class="data">
-                <thead>
-                <tr>
-                    <th>ПС</th>
-                    <th>Визиты</th>
-                    <th>Дельта</th>
-                </tr>
-                </thead>
+                <thead><tr><th>ПС</th><th>Визиты</th><th>Δ</th></tr></thead>
                 <tbody>
                 @foreach($traffic['search']['engines'] as $row)
                     <tr>
                         <td>{{ $row['name'] }}</td>
                         <td>{{ $fmt($row['visits'] ?? 0) }}</td>
-                        <td>
-                            @if(isset($row['visits_delta_pct']) && $row['visits_delta_pct'] !== null)
-                                {{ $row['visits_delta_pct'] > 0 ? '+' : '' }}{{ $fmt($row['visits_delta_pct'], 1) }}%
-                            @else
-                                —
-                            @endif
+                        <td class="{{ $deltaClass($row['visits_delta_pct'] ?? null) }}">
+                            {{ ($row['visits_delta_pct'] ?? null) !== null ? $deltaText($row['visits_delta_pct']) : '—' }}
                         </td>
                     </tr>
                 @endforeach
@@ -232,77 +457,42 @@
         @endif
 
         @if(!empty($traffic['landings']))
-            <h3>Топ посадочных</h3>
+            <h3>Страницы входа</h3>
             <table class="data">
-                <thead>
-                <tr>
-                    <th>URL</th>
-                    <th>Визиты</th>
-                    <th>Дельта</th>
-                </tr>
-                </thead>
+                <thead><tr><th>Страница</th><th>Визиты</th><th>Δ</th></tr></thead>
                 <tbody>
                 @foreach(array_slice($traffic['landings'], 0, 15) as $row)
                     <tr>
                         <td>{!! $pdfLanding($row['name'] ?? null) !!}</td>
                         <td>{{ $fmt($row['visits'] ?? 0) }}</td>
-                        <td>
-                            @if(isset($row['visits_delta_pct']) && $row['visits_delta_pct'] !== null)
-                                {{ $row['visits_delta_pct'] > 0 ? '+' : '' }}{{ $fmt($row['visits_delta_pct'], 1) }}%
-                            @else
-                                —
-                            @endif
+                        <td class="{{ $deltaClass($row['visits_delta_pct'] ?? null) }}">
+                            {{ ($row['visits_delta_pct'] ?? null) !== null ? $deltaText($row['visits_delta_pct']) : '—' }}
                         </td>
                     </tr>
                 @endforeach
                 </tbody>
             </table>
         @endif
-    </div>
-@endif
 
-@if(is_array($positions))
-    <div class="section">
-        <h2>Позиции</h2>
-        @php $sum = $positions['summary'] ?? []; $dyn = $positions['dynamics'] ?? []; @endphp
-        <table class="kpis">
-            <tr>
-                @foreach(['top3' => 'TOP-3', 'top10' => 'TOP-10', 'top100' => 'TOP-100'] as $k => $label)
-                    <td>
-                        <div class="kpi-label">{{ $label }}</div>
-                        <div class="kpi-value">{{ $sum[$k] ?? '—' }}</div>
-                    </td>
-                @endforeach
-                <td>
-                    <div class="kpi-label">Улучшилось</div>
-                    <div class="kpi-value up">{{ (int) ($dyn['improved'] ?? 0) }}</div>
-                </td>
-                <td>
-                    <div class="kpi-label">Ухудшилось</div>
-                    <div class="kpi-value down">{{ (int) ($dyn['worsened'] ?? 0) }}</div>
-                </td>
-            </tr>
-        </table>
-
-        @if(!empty($positions['phrases']['improved']))
-            <h3>Рост позиций</h3>
+        @if(!empty($traffic['devices']))
+            <h3>Устройства</h3>
             <table class="data">
-                <thead>
-                <tr>
-                    <th>Запрос</th>
-                    <th>Было</th>
-                    <th>Стало</th>
-                    <th>URL</th>
-                </tr>
-                </thead>
+                <thead><tr><th>Устройство</th><th>Визиты</th></tr></thead>
                 <tbody>
-                @foreach($positions['phrases']['improved'] as $row)
-                    <tr>
-                        <td>{{ $row['query'] }}</td>
-                        <td>{{ $row['pos_from'] }}</td>
-                        <td>{{ $row['pos_to'] }}</td>
-                        <td>{!! $pdfLanding($row['url'] ?? null) !!}</td>
-                    </tr>
+                @foreach(array_slice($traffic['devices'], 0, 8) as $row)
+                    <tr><td>{{ $row['name'] }}</td><td>{{ $fmt($row['visits'] ?? 0) }}</td></tr>
+                @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        @if(!empty($traffic['geo']))
+            <h3>География</h3>
+            <table class="data">
+                <thead><tr><th>Регион</th><th>Визиты</th></tr></thead>
+                <tbody>
+                @foreach(array_slice($traffic['geo'], 0, 10) as $row)
+                    <tr><td>{{ $row['name'] }}</td><td>{{ $fmt($row['visits'] ?? 0) }}</td></tr>
                 @endforeach
                 </tbody>
             </table>
@@ -314,126 +504,28 @@
     <div class="section">
         <h2>Конверсии</h2>
         <table class="data">
-            <thead>
-            <tr>
-                <th>Цель</th>
-                <th>Достижения</th>
-                <th>Конверсия %</th>
-                <th>Δ</th>
-            </tr>
-            </thead>
+            <thead><tr><th>Цель</th><th>Достижения</th><th>Конверсия %</th><th>Δ</th></tr></thead>
             <tbody>
             @foreach($conversions['goals'] as $goal)
                 <tr>
                     <td>{{ $goal['name'] ?? '—' }}</td>
                     <td>{{ isset($goal['reaches']['value']) ? $fmt($goal['reaches']['value']) : '—' }}</td>
                     <td>{{ isset($goal['conversion_rate']['value']) ? $fmt($goal['conversion_rate']['value'], 2) . '%' : '—' }}</td>
-                    <td>
-                        @if(isset($goal['reaches']['delta_pct']) && $goal['reaches']['delta_pct'] !== null)
-                            {{ $goal['reaches']['delta_pct'] > 0 ? '+' : '' }}{{ $fmt($goal['reaches']['delta_pct'], 1) }}%
-                        @else
-                            —
-                        @endif
+                    <td class="{{ $deltaClass($goal['reaches']['delta_pct'] ?? null) }}">
+                        {{ ($goal['reaches']['delta_pct'] ?? null) !== null ? $deltaText($goal['reaches']['delta_pct']) : '—' }}
                     </td>
                 </tr>
             @endforeach
             </tbody>
         </table>
-        @if(!empty($conversions['search_goals']))
-            <h3>Конверсии из поиска</h3>
-            <table class="data">
-                <thead>
-                <tr>
-                    <th>Цель</th>
-                    <th>Достижения</th>
-                    <th>Конверсия %</th>
-                </tr>
-                </thead>
-                <tbody>
-                @foreach($conversions['search_goals'] as $goal)
-                    <tr>
-                        <td>{{ $goal['name'] ?? '—' }}</td>
-                        <td>{{ $fmt($goal['reaches'] ?? 0) }}</td>
-                        <td>{{ $fmt($goal['conversion_rate'] ?? 0, 2) }}%</td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table>
-        @endif
     </div>
 @endif
 
-@if(!empty($kpiGoals))
+@if(is_array($direct) && (!empty($direct['landings']) || !empty($direct['fix'])))
     <div class="section">
-        <h2>Цели KPI</h2>
-        <table class="data">
-            <thead><tr><th>Цель</th><th>Факт</th><th>План</th><th>%</th></tr></thead>
-            <tbody>
-            @foreach($kpiGoals as $g)
-                <tr>
-                    <td>{{ $g['label'] ?? '—' }}</td>
-                    <td>{{ $g['actual'] !== null ? $fmt($g['actual']) : '—' }}</td>
-                    <td>{{ $fmt($g['target'] ?? 0) }}</td>
-                    <td>{{ $g['pct'] !== null ? $fmt($g['pct'], 1) . '%' : '—' }}</td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-    </div>
-@endif
-
-@if(is_array($traffic) && !empty($traffic['devices']))
-    <div class="section">
-        <h2>Устройства</h2>
-        <table class="data">
-            <thead><tr><th>Устройство</th><th>Визиты</th></tr></thead>
-            <tbody>
-            @foreach(array_slice($traffic['devices'], 0, 8) as $row)
-                <tr><td>{{ $row['name'] }}</td><td>{{ $fmt($row['visits'] ?? 0) }}</td></tr>
-            @endforeach
-            </tbody>
-        </table>
-    </div>
-@endif
-
-@if(is_array($traffic) && !empty($traffic['geo']))
-    <div class="section">
-        <h2>География</h2>
-        <table class="data">
-            <thead><tr><th>Регион</th><th>Визиты</th></tr></thead>
-            <tbody>
-            @foreach(array_slice($traffic['geo'], 0, 10) as $row)
-                <tr><td>{{ $row['name'] }}</td><td>{{ $fmt($row['visits'] ?? 0) }}</td></tr>
-            @endforeach
-            </tbody>
-        </table>
-    </div>
-@endif
-
-@if(is_array($positions) && !empty($positions['phrases']['worsened']))
-    <div class="section">
-        <h2>Падение позиций</h2>
-        <table class="data">
-            <thead><tr><th>Запрос</th><th>Было</th><th>Стало</th></tr></thead>
-            <tbody>
-            @foreach(array_slice($positions['phrases']['worsened'], 0, 15) as $row)
-                <tr>
-                    <td>{{ $row['query'] }}</td>
-                    <td>{{ $row['pos_from'] }}</td>
-                    <td>{{ $row['pos_to'] }}</td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-    </div>
-@endif
-
-@if(is_array($direct))
-    <div class="section">
-        <h2>Реклама (Метрика)</h2>
-        @if(!empty($direct['note']))<div class="meta">{{ $direct['note'] }}</div>@endif
+        <h2>Реклама</h2>
+        @if(!empty($direct['note']))<p class="lead">{{ $direct['note'] }}</p>@endif
         @if(!empty($direct['landings']))
-            <h3>Посадочные из рекламы</h3>
             <table class="data">
                 <thead><tr><th>URL</th><th>Визиты</th></tr></thead>
                 <tbody>
@@ -444,8 +536,7 @@
             </table>
         @endif
         @if(!empty($direct['fix']))
-            <h3>Что поправить</h3>
-            <ul>@foreach($direct['fix'] as $h)<li>{{ $h }}</li>@endforeach</ul>
+            <ul class="bullets">@foreach($direct['fix'] as $h)<li>{{ $h }}</li>@endforeach</ul>
         @endif
     </div>
 @endif
@@ -477,114 +568,22 @@
     </div>
 @endif
 
-@if(!empty($recommendations))
-    <div class="section">
-        <h2>Рекомендации</h2>
-        <ul>
-            @foreach($recommendations as $r)
-                <li><strong>{{ $r['priority'] ?? 'P3' }}</strong> — {{ $r['text'] ?? '' }}</li>
-            @endforeach
-        </ul>
-    </div>
-@endif
-
-@if(!empty($snapshot['titlo_audit']))
-    @php
-        $audit = $snapshot['titlo_audit'];
-        $b = is_array($audit['buckets'] ?? null) ? $audit['buckets'] : [];
-        $topIssues = is_array($audit['top_issues'] ?? null) ? array_slice($audit['top_issues'], 0, 6) : [];
-    @endphp
-    <div class="section">
-        <h2>Аудит сайта</h2>
-        @if(!empty($audit['summary']))
-            <div class="meta">{{ $audit['summary'] }}</div>
-        @endif
-        <div class="meta">
-            Страниц: {{ (int)($audit['pages_fetched'] ?? 0) }}
-            · грубые: {{ (int)($b['critical'] ?? 0) }}
-            · прочие: {{ (int)($b['other'] ?? 0) }}
-            · предупреждения: {{ (int)($b['warning'] ?? 0) }}
-        </div>
-        @if($topIssues !== [])
-            <table>
-                <thead><tr><th>Проблема</th><th>Важность</th><th>Кол-во</th></tr></thead>
-                <tbody>
-                @foreach($topIssues as $issue)
-                    <tr>
-                        <td>{{ $issue['title'] ?? $issue['code'] ?? '—' }}</td>
-                        <td>{{ $issue['severity_label'] ?? ($issue['severity'] ?? '') }}</td>
-                        <td>{{ (int)($issue['count'] ?? 0) }}</td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table>
-        @endif
-    </div>
-@endif
-@if(!empty($snapshot['titlo_checklist']))
-    @php
-        $c = $snapshot['titlo_checklist'];
-        $closedItemsListPdf = is_array($c['closed_items'] ?? null) ? $c['closed_items'] : [];
-    @endphp
-    <div class="section">
-        <h2>SEO-чеклист</h2>
-        <div class="meta">Закрыто за период: {{ (int)($c['closed_in_period'] ?? count($closedItemsListPdf)) }} · просрочено: {{ (int)($c['overdue'] ?? 0) }} · прогресс: {{ (int)($c['progress_done'] ?? 0) }}/{{ (int)($c['progress_total'] ?? 0) }}</div>
-        @if(!empty($closedItemsListPdf))
-            <ul>
-                @foreach($closedItemsListPdf as $ci)
-                    <li>{{ $ci['title'] ?? '' }}@if(!empty($ci['done_at'])) ({{ \Carbon\Carbon::parse($ci['done_at'])->format('d.m.Y') }})@endif</li>
-                @endforeach
-            </ul>
-        @endif
-    </div>
-@endif
-@if(!empty($snapshot['titlo_relevance']))
-    @php
-        $rel = $snapshot['titlo_relevance'];
-        $avgPoints = $rel['avg_points'] ?? null;
-        if ($avgPoints !== null && (float) $avgPoints > 0 && (float) $avgPoints < 3
-            && !empty($rel['count_checks']) && (int) $rel['count_checks'] > 1) {
-            $avgPoints = round((float) $avgPoints * (int) $rel['count_checks'], 1);
-        }
-    @endphp
-    <div class="section">
-        <h2>Релевантность</h2>
-        @if(!empty($rel['summary']))
-            <div class="meta">{{ $rel['summary'] }}</div>
-        @endif
-        <div class="meta">
-            Балл: {{ $avgPoints !== null ? $fmt($avgPoints, 1) . '/100' : '—' }}
-            · позиция: {{ ($rel['avg_position'] ?? null) !== null ? $fmt($rel['avg_position'], 1) : '—' }}
-            · запросов/URL: {{ (int)($rel['count_sites'] ?? 0) }}
-            · проверок: {{ (int)($rel['count_checks'] ?? 0) }}
-        </div>
-    </div>
-@endif
-@if(!empty($snapshot['titlo_uptime']))
-    @php $u = $snapshot['titlo_uptime']; @endphp
-    <div class="section">
-        <h2>Доступность сайта</h2>
-        <div class="meta">Uptime: {{ $u['uptime_percent'] !== null ? $fmt($u['uptime_percent'], 2) . '%' : '—' }} · домен дней: {{ $u['domain_days_left'] !== null ? (int)$u['domain_days_left'] : '—' }}</div>
-    </div>
-@endif
-
 @php
     $workDoneItems = is_array($snapshot['work_done']['from_checklist'] ?? null) ? $snapshot['work_done']['from_checklist'] : [];
     $workPlanItems = is_array($snapshot['work_plan']['from_checklist'] ?? null) ? $snapshot['work_plan']['from_checklist'] : [];
 @endphp
+
 @if($workDoneItems !== [] || $report->work_done_text)
     <div class="section">
         <h2>Выполненные работы</h2>
         @if($workDoneItems !== [])
-            <div class="meta">Из SEO-чеклиста</div>
-            <ul>
+            <ul class="bullets">
                 @foreach($workDoneItems as $item)
                     <li>{{ $item['title'] ?? '—' }}</li>
                 @endforeach
             </ul>
         @endif
         @if($report->work_done_text)
-            @if($workDoneItems !== [])<div class="meta">Комментарий менеджера</div>@endif
             <div class="prose">{{ $report->work_done_text }}</div>
         @endif
     </div>
@@ -592,19 +591,90 @@
 
 @if($workPlanItems !== [] || $report->work_plan_text)
     <div class="section">
-        <h2>План работ</h2>
+        <h2>Задачи по Плану следующие:</h2>
         @if($workPlanItems !== [])
-            <div class="meta">Из SEO-чеклиста</div>
-            <ul>
+            <ul class="bullets">
                 @foreach($workPlanItems as $item)
                     <li>{{ $item['title'] ?? '—' }}</li>
                 @endforeach
             </ul>
         @endif
         @if($report->work_plan_text)
-            @if($workPlanItems !== [])<div class="meta">Комментарий менеджера</div>@endif
             <div class="prose">{{ $report->work_plan_text }}</div>
         @endif
+    </div>
+@endif
+
+@if(!empty($snapshot['titlo_audit']))
+    @php
+        $audit = $snapshot['titlo_audit'];
+        $b = is_array($audit['buckets'] ?? null) ? $audit['buckets'] : [];
+        $topIssues = is_array($audit['top_issues'] ?? null) ? array_slice($audit['top_issues'], 0, 10) : [];
+        $auditLead = \App\SeoReports\SeoReportClientCopy::auditLead(is_array($audit) ? $audit : []);
+        $auditFinished = \App\SeoReports\SeoReportClientCopy::auditFinishedLabel(is_array($audit) ? $audit : []);
+    @endphp
+    <div class="section">
+        <h2>Аудит сайта</h2>
+        @if($auditLead !== '')
+            <p class="lead">{{ $auditLead }}</p>
+        @endif
+        @if($auditFinished)
+            <p class="meta">Проверка завершена: {{ $auditFinished }}</p>
+        @endif
+        <table class="kpis">
+            <tr>
+                <td><div class="kpi-label">Страниц</div><div class="kpi-value">{{ $fmt($audit['pages_fetched'] ?? 0) }}</div></td>
+                <td><div class="kpi-label">Грубые</div><div class="kpi-value">{{ $fmt($b['critical'] ?? 0) }}</div></td>
+                <td><div class="kpi-label">Прочие</div><div class="kpi-value">{{ $fmt($b['other'] ?? 0) }}</div></td>
+                <td><div class="kpi-label">Предупреждения</div><div class="kpi-value">{{ $fmt($b['warning'] ?? 0) }}</div></td>
+            </tr>
+        </table>
+        @if($topIssues !== [])
+            <h3>Что чинить в первую очередь</h3>
+            <table class="data">
+                <thead><tr><th>Проблема</th><th>Важность</th><th>Кол-во</th></tr></thead>
+                <tbody>
+                @foreach($topIssues as $issue)
+                    <tr>
+                        <td>{{ $issue['title'] ?? $issue['code'] ?? '—' }}</td>
+                        <td>{{ $issue['severity_label'] ?? ($issue['severity'] ?? '') }}</td>
+                        <td>{{ $fmt($issue['count'] ?? 0) }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        @endif
+    </div>
+@endif
+
+@if(!empty($snapshot['titlo_uptime']))
+    @php $u = $snapshot['titlo_uptime']; @endphp
+    <div class="section">
+        <h2>Доступность сайта</h2>
+        <table class="kpis">
+            <tr>
+                <td>
+                    <div class="kpi-label">Доступность</div>
+                    <div class="kpi-value">{{ ($u['uptime_percent'] ?? null) !== null ? $fmt($u['uptime_percent'], 1) . '%' : '—' }}</div>
+                </td>
+                <td>
+                    <div class="kpi-label">Домен, дней</div>
+                    <div class="kpi-value">{{ $u['domain_days_left'] !== null ? $fmt($u['domain_days_left']) : '—' }}</div>
+                </td>
+            </tr>
+        </table>
+        <p class="lead">{{ __('Uptime below 92 hint') }}</p>
+    </div>
+@endif
+
+@if(!empty($recommendations))
+    <div class="section">
+        <h2>Рекомендации</h2>
+        <ul class="bullets">
+            @foreach($recommendations as $r)
+                <li><strong>{{ $r['priority'] ?? 'P3' }}</strong> — {{ $r['text'] ?? '' }}</li>
+            @endforeach
+        </ul>
     </div>
 @endif
 
@@ -617,14 +687,14 @@
     <div class="section">
         <h2>Страницы по задачам аудита</h2>
         @foreach($auditPageGroups as $g)
-            <div class="meta">{{ $g['title'] }}</div>
-            <ul>
+            <h3>{{ $g['title'] }}</h3>
+            <ul class="bullets">
                 @foreach($g['urls'] as $u)
                     <li>{{ $u }}</li>
                 @endforeach
             </ul>
             @if($g['total'] > count($g['urls']))
-                <div class="meta">… полный список — в Excel-файле пакета</div>
+                <p class="meta">… полный список — в Excel-файле пакета</p>
             @endif
         @endforeach
     </div>
