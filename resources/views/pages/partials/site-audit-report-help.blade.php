@@ -1,5 +1,7 @@
 @php
     $help = \App\Services\SiteAudit\SiteAuditFindingHelp::forCode($code, $meta ?? []);
+    $customStaffHelp = trim((string) (($meta['custom_help'] ?? '') ?: ''));
+    $customClientHelp = trim((string) (($meta['custom_client_help'] ?? '') ?: ''));
     $isSerpSnippetsFamily = in_array($code ?? '', [
         'serp_snippets',
         'serp_title_mismatch',
@@ -44,6 +46,18 @@
     }
 @endphp
 <div class="cabinet-sa-help mb-3">
+    @if($customStaffHelp !== '')
+        <div class="cabinet-sa-help__row">
+            <span class="cabinet-sa-help__label">Подсказка сотруднику</span>
+            <span class="cabinet-sa-help__text">{{ $customStaffHelp }}</span>
+        </div>
+    @endif
+    @if($customClientHelp !== '')
+        <div class="cabinet-sa-help__row">
+            <span class="cabinet-sa-help__label">Подсказка для клиента</span>
+            <span class="cabinet-sa-help__text">{{ $customClientHelp }}</span>
+        </div>
+    @endif
     <div class="cabinet-sa-help__row">
         <span class="cabinet-sa-help__label">Что это</span>
         <span class="cabinet-sa-help__text">{{ $help['what'] ?? '' }}</span>

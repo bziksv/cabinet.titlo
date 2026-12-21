@@ -32,7 +32,12 @@ class SiteAuditActionPlanBuilder
      */
     public function build(SiteAuditCrawl $crawl, bool $withAi = false): array
     {
-        $catalog = config('site_audit.findings', []);
+        $crawl->loadMissing('project');
+        $ownerId = SiteAuditFindingCopyResolver::ownerUserId($crawl);
+        $catalog = app(SiteAuditFindingCopyResolver::class)->mergeCatalog(
+            config('site_audit.findings', []),
+            $ownerId
+        );
         $counts = is_array($crawl->counts_json) ? $crawl->counts_json : [];
         $max = max(5, (int) config('site_audit.action_plan_max_items', 25));
 

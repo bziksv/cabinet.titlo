@@ -94,7 +94,13 @@ class SiteAuditChecklistSyncService
         $checklistService = app(SeoChecklistService::class);
         $stagesMeta = $checklistService->resolveTemplateStages($checklist->template);
 
-        $catalog = config('site_audit.findings', []);
+        $crawl->loadMissing('project');
+        $ownerUserId = SiteAuditFindingCopyResolver::ownerUserId($crawl);
+        if ($ownerUserId < 1) {
+            $ownerUserId = (int) ($crawl->user_id ?: 0);
+        }
+        $copyResolver = app(SiteAuditFindingCopyResolver::class);
+        $catalog = $copyResolver->mergeCatalog(config('site_audit.findings', []), $ownerUserId);
         $counts = is_array($crawl->counts_json) ? $crawl->counts_json : [];
         $allowedSeverities = $link->severities();
 
@@ -169,9 +175,10 @@ class SiteAuditChecklistSyncService
             $meta = $row['meta'];
             $count = (int) $row['count'];
             $sev = (string) $row['severity'];
-            $baseTitle = (string) ($meta['title'] ?? $code);
+            $baseTitle = $copyResolver->resolveTitle($ownerUserId, $code, $meta);
             $title = $baseTitle . ' — ' . number_format($count, 0, '', ' ') . ' URL';
-            $help = $this->buildHelpText($code, $meta, $samplesByCode[$code] ?? []);
+            $help = $copyResolver->resolveStaffHelp($ownerUserId, $code, $meta, $samplesByCode[$code] ?? []);
+            $clientHelp = $copyResolver->resolveClientHelp($ownerUserId, $code, $meta);
             $linksJson = [
                 [
                     'label' => 'Открыть отчёт в Site Audit',
@@ -218,6 +225,7 @@ class SiteAuditChecklistSyncService
                         'sort' => $sort,
                         'title' => $title,
                         'help' => $help,
+                        'client_help' => $clientHelp,
                         'role' => $role,
                         'is_important' => $sev === 'critical',
                         'include_in_report' => true,
@@ -253,6 +261,7 @@ class SiteAuditChecklistSyncService
                     $existing->forceFill([
                         'title' => $title,
                         'help' => $help,
+                        'client_help' => $clientHelp,
                         'links_json' => $linksJson,
                         'status' => 'rework',
                         'due_at' => $dueAt,
@@ -283,6 +292,7 @@ class SiteAuditChecklistSyncService
                 $existing->forceFill([
                     'title' => $title,
                     'help' => $help,
+                    'client_help' => $clientHelp,
                     'links_json' => $linksJson,
                 ])->save();
 
@@ -385,30 +395,6 @@ class SiteAuditChecklistSyncService
         }
 
         return $out;
-    }
-
-    /**
-     * @param  array<string, mixed>  $meta
-     * @param  array<int, string>  $sampleUrls
-     */
-    private function buildHelpText(string $code, array $meta, array $sampleUrls): string
-    {
-        $help = SiteAuditFindingHelp::forCode($code, $meta);
-        $parts = [];
-        if (! empty($help['what'])) {
-            $parts[] = 'Что найдено: ' . trim((string) $help['what']);
-        }
-        if (! empty($help['why'])) {
-            $parts[] = 'Почему важно: ' . trim((string) $help['why']);
-        }
-        if (! empty($help['how'])) {
-            $parts[] = 'Как исправить: ' . trim((string) $help['how']);
-        }
-        if ($sampleUrls !== []) {
-            $parts[] = "Примеры URL:\n- " . implode("\n- ", array_slice($sampleUrls, 0, 5));
-        }
-
-        return implode("\n\n", $parts);
     }
 
     private function addDays(int $days, bool $skipWeekends): Carbon

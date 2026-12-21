@@ -8978,3 +8978,99 @@ html.sa-tour-active body {
 .cabinet-sa-site__schedule .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered {
   padding-right: 2.25rem;
 }
+
+
+/* —— Каталог названий и подсказок —— */
+.cabinet-sa-copy-search {
+  max-width: 320px;
+}
+.cabinet-sa-copy-sev {
+  margin: 1rem 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.cabinet-sa-copy-row {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  margin-bottom: 0.5rem;
+  overflow: hidden;
+}
+.cabinet-sa-copy-row.is-custom {
+  border-color: #93c5fd;
+  background: #f8fbff;
+}
+.cabinet-sa-copy-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.cabinet-sa-copy-row__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.65rem;
+  min-width: 0;
+}
+.cabinet-sa-copy-row__title {
+  font-weight: 600;
+  color: #0f172a;
+}
+.cabinet-sa-copy-row__code {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.cabinet-sa-copy-row__badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #1d4ed8;
+  background: #dbeafe;
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+}
+.cabinet-sa-copy-row__chev::before {
+  content: '';
+  display: block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid #94a3b8;
+  border-bottom: 2px solid #94a3b8;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.cabinet-sa-copy-row.is-open .cabinet-sa-copy-row__chev::before {
+  transform: rotate(225deg);
+}
+.cabinet-sa-copy-row__body {
+  display: none;
+  padding: 0 0.85rem 0.85rem;
+  border-top: 1px solid #e2e8f0;
+}
+.cabinet-sa-copy-row.is-open .cabinet-sa-copy-row__body {
+  display: block;
+}
+.cabinet-sa-copy-field {
+  display: block;
+  margin-top: 0.65rem;
+}
+.cabinet-sa-copy-field__label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 0.25rem;
+}
+.cabinet-sa-copy-form__footer {
+  margin-top: 0.75rem;
+}

@@ -8,6 +8,7 @@ use App\Services\SiteAudit\SiteAuditClickDepth;
 use App\Services\SiteAudit\SiteAuditCrawlStarter;
 use App\Services\SiteAudit\SiteAuditCrawlStorage;
 use App\Services\SiteAudit\SiteAuditDuplicateGrouper;
+use App\Services\SiteAudit\SiteAuditFindingCopyResolver;
 use App\Services\SiteAudit\SiteAuditFindingNoteService;
 use App\Services\SiteAudit\SiteAuditIgnoreService;
 use App\Services\SiteAudit\SiteAuditInventory;
@@ -226,7 +227,7 @@ class SiteAuditController extends Controller
             'crawlsLimit' => $isHistoryPartial ? 0 : SiteAuditLimits::crawlsPerMonthLimit(),
             'crawlsUsed' => $isHistoryPartial ? 0 : SiteAuditLimits::crawlsUsedThisMonth(),
             'historyPurgeNotice' => $isHistoryPartial ? null : SiteAuditLimits::historyPurgeNotice($user),
-            'findingsCatalog' => config('site_audit.findings', []),
+            'findingsCatalog' => $this->findingsCatalogForUser((int) ($user->id ?? 0)),
             'bucketLabels' => self::BUCKET_LABELS,
             'checklistTeams' => $checklistTeams,
             'teamAccessReady' => $teamAccessReady,
@@ -693,8 +694,8 @@ class SiteAuditController extends Controller
             }
             $historyRows[] = [
                 'crawl' => $h,
-                'tech' => $this->bucketsFromTree($this->buildReportTree($hCounts, 'tech')),
-                'seo' => $this->bucketsFromTree($this->buildReportTree($hCounts, 'seo')),
+                'tech' => $this->bucketsFromTree($this->buildReportTree($hCounts, 'tech', $crawl)),
+                'seo' => $this->bucketsFromTree($this->buildReportTree($hCounts, 'seo', $crawl)),
             ];
         }
 
@@ -727,7 +728,7 @@ class SiteAuditController extends Controller
             'treeSeo' => $treeSeo,
             'treeAll' => $treeAll,
             'counts' => $counts,
-            'findingsCatalog' => config('site_audit.findings', []),
+            'findingsCatalog' => $this->findingsCatalogForCrawl($crawl),
             'history' => $history,
             'historyRows' => $historyRows,
             'archiveCrawls' => $archiveCrawls,
@@ -866,6 +867,11 @@ class SiteAuditController extends Controller
         if (! $meta) {
             abort(404);
         }
+        $meta = app(SiteAuditFindingCopyResolver::class)->resolveMeta(
+            SiteAuditFindingCopyResolver::ownerUserId($crawl),
+            $code,
+            $meta
+        );
 
         // Внешний модуль: не редиректим — сначала объясняем, зачем он, и даём кнопку перехода.
         $isExternalModule = ! empty($meta['external']);
@@ -1361,7 +1367,7 @@ class SiteAuditController extends Controller
             return [];
         }
 
-        $catalog = config('site_audit.findings', []);
+        $catalog = $this->findingsCatalogForCrawl($crawl);
         $out = [];
         foreach ($related as $relCode) {
             $relCode = (string) $relCode;
@@ -2401,10 +2407,16 @@ class SiteAuditController extends Controller
     public function exportReportCsv(Request $request, int $id, string $code): StreamedResponse
     {
         $crawl = $this->ownedCrawl($id);
+        $crawl->loadMissing('project');
         $meta = config('site_audit.findings.' . $code, []);
         if (! $meta) {
             abort(404);
         }
+        $meta = app(SiteAuditFindingCopyResolver::class)->resolveMeta(
+            SiteAuditFindingCopyResolver::ownerUserId($crawl),
+            $code,
+            $meta
+        );
         $filename = 'site-audit-' . $crawl->id . '-' . $code . '.csv';
         $filterValues = SiteAuditReportFilter::valuesFromRequest($request, $code, (int) $crawl->id);
 
@@ -2569,10 +2581,16 @@ class SiteAuditController extends Controller
     public function exportReportXlsx(Request $request, int $id, string $code)
     {
         $crawl = $this->ownedCrawl($id);
+        $crawl->loadMissing('project');
         $meta = config('site_audit.findings.' . $code, []);
         if (! $meta) {
             abort(404);
         }
+        $meta = app(SiteAuditFindingCopyResolver::class)->resolveMeta(
+            SiteAuditFindingCopyResolver::ownerUserId($crawl),
+            $code,
+            $meta
+        );
 
         $filename = 'site-audit-' . $crawl->id . '-' . $code . '.xlsx';
         $title = (string) ($meta['title'] ?? $code);
@@ -2711,7 +2729,7 @@ class SiteAuditController extends Controller
             'candidates' => $candidates,
             'diff' => $diff,
             'bucketLabels' => self::BUCKET_LABELS,
-            'findingsCatalog' => config('site_audit.findings', []),
+            'findingsCatalog' => $this->findingsCatalogForCrawl($crawl),
         ]);
     }
 
@@ -4042,10 +4060,31 @@ class SiteAuditController extends Controller
      * @param array|object $counts
      * @param string|null $group tech|seo|null(=all)
      */
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function findingsCatalogForUser(int $userId): array
+    {
+        return app(SiteAuditFindingCopyResolver::class)->mergeCatalog(
+            config('site_audit.findings', []),
+            $userId
+        );
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function findingsCatalogForCrawl(SiteAuditCrawl $crawl): array
+    {
+        return $this->findingsCatalogForUser(SiteAuditFindingCopyResolver::ownerUserId($crawl));
+    }
+
     private function buildReportTree($counts, ?string $group = null, ?SiteAuditCrawl $crawl = null): array
     {
         $counts = (array) $counts;
-        $catalog = config('site_audit.findings', []);
+        $catalog = $crawl
+            ? $this->findingsCatalogForCrawl($crawl)
+            : config('site_audit.findings', []);
         $seoCodes = config('site_audit.seo_codes', []);
         $bySeverity = [
             'critical' => [],

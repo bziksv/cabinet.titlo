@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Services\SiteAudit\SiteAuditFindingCopyResolver;
 use App\Services\SiteAudit\SiteAuditFindingPresenter;
 use App\SiteAuditCrawl;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -34,7 +35,11 @@ class SiteAuditSummarySheet implements FromArray, WithTitle
     {
         $buckets = $crawl->buckets_json ?: [];
         $counts = $crawl->counts_json ?: [];
-        $catalog = config('site_audit.findings', []);
+        $crawl->loadMissing('project');
+        $catalog = app(SiteAuditFindingCopyResolver::class)->mergeCatalog(
+            config('site_audit.findings', []),
+            SiteAuditFindingCopyResolver::ownerUserId($crawl)
+        );
 
         $rows = [
             ['Краул ID', $crawl->id],

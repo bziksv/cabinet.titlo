@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\SiteAuditInventorySheet;
 use App\Services\SiteAudit\SiteAuditBatchUrlLookup;
 use App\Services\SiteAudit\SiteAuditDuplicateGrouper;
+use App\Services\SiteAudit\SiteAuditFindingCopyResolver;
 use App\Services\SiteAudit\SiteAuditInventory;
 use App\Services\SiteAudit\SiteAuditReportFilter;
 use App\SiteAuditCrawl;
@@ -35,9 +36,10 @@ class SiteAuditPublicShareController extends Controller
         $crawl->load('project');
 
         $counts = $crawl->counts_json ?: [];
-        $tree = $this->buildTree($counts, 'tech');
-        $treeSeo = $this->buildTree($counts, 'seo');
-        $treeAll = $this->buildTree($counts, null);
+        $ownerId = SiteAuditFindingCopyResolver::ownerUserId($crawl);
+        $tree = $this->buildTree($counts, 'tech', $ownerId);
+        $treeSeo = $this->buildTree($counts, 'seo', $ownerId);
+        $treeAll = $this->buildTree($counts, null, $ownerId);
         $bucketsTech = $this->bucketsFromTree($tree);
         $bucketsSeo = $this->bucketsFromTree($treeSeo);
         $bucketsAll = $this->bucketsFromTree($treeAll);
@@ -55,7 +57,10 @@ class SiteAuditPublicShareController extends Controller
             'tree' => $tree,
             'treeSeo' => $treeSeo,
             'treeAll' => $treeAll,
-            'findingsCatalog' => config('site_audit.findings', []),
+            'findingsCatalog' => app(SiteAuditFindingCopyResolver::class)->mergeCatalog(
+                config('site_audit.findings', []),
+                $ownerId
+            ),
             'isPublic' => true,
             'whiteLabel' => $crawl->isWhiteLabelShare(),
             'whiteLabelBrand' => $crawl->whiteLabelMeta(),
@@ -71,6 +76,11 @@ class SiteAuditPublicShareController extends Controller
         if (! $meta) {
             abort(404);
         }
+        $meta = app(SiteAuditFindingCopyResolver::class)->resolveMeta(
+            SiteAuditFindingCopyResolver::ownerUserId($crawl),
+            $code,
+            $meta
+        );
         abort_if(! empty($meta['external']), 404);
 
         $page = max(1, (int) $request->input('page', 1));
@@ -217,10 +227,16 @@ class SiteAuditPublicShareController extends Controller
     public function exportCsv(Request $request, string $token, string $code): StreamedResponse
     {
         $crawl = $this->crawlByToken($token);
+        $crawl->loadMissing('project');
         $meta = config('site_audit.findings.' . $code, []);
         if (! $meta) {
             abort(404);
         }
+        $meta = app(SiteAuditFindingCopyResolver::class)->resolveMeta(
+            SiteAuditFindingCopyResolver::ownerUserId($crawl),
+            $code,
+            $meta
+        );
 
         $filename = 'site-audit-' . $crawl->id . '-' . $code . '.csv';
         $filterValues = SiteAuditReportFilter::valuesFromRequest($request, $code, (int) $crawl->id);
@@ -345,10 +361,16 @@ class SiteAuditPublicShareController extends Controller
     public function exportReportXlsx(Request $request, string $token, string $code)
     {
         $crawl = $this->crawlByToken($token);
+        $crawl->loadMissing('project');
         $meta = config('site_audit.findings.' . $code, []);
         if (! $meta) {
             abort(404);
         }
+        $meta = app(SiteAuditFindingCopyResolver::class)->resolveMeta(
+            SiteAuditFindingCopyResolver::ownerUserId($crawl),
+            $code,
+            $meta
+        );
 
         $filename = 'site-audit-' . $crawl->id . '-' . $code . '.xlsx';
         $filterValues = SiteAuditReportFilter::valuesFromRequest($request, $code, (int) $crawl->id);
@@ -464,10 +486,13 @@ class SiteAuditPublicShareController extends Controller
         return $crawl;
     }
 
-    private function buildTree($counts, ?string $group = null): array
+    private function buildTree($counts, ?string $group = null, int $ownerUserId = 0): array
     {
         $counts = (array) $counts;
-        $catalog = config('site_audit.findings', []);
+        $catalog = app(SiteAuditFindingCopyResolver::class)->mergeCatalog(
+            config('site_audit.findings', []),
+            $ownerUserId
+        );
         $bySeverity = [
             'critical' => [], 'other' => [], 'important' => [], 'warning' => [], 'info' => [],
         ];

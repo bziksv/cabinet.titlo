@@ -329,6 +329,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('index-check', 'IndexCheckController@index')->name('pages.index-check')->middleware('permission:Index check');
 
     Route::get('site-audit', 'SiteAuditController@index')->name('pages.site-audit')->middleware('permission:Site audit');
+    Route::get('site-audit/copy', 'SiteAuditFindingCopyController@index')->name('pages.site-audit.copy')->middleware('permission:Site audit');
+    Route::post('site-audit/copy/{code}', 'SiteAuditFindingCopyController@update')->name('pages.site-audit.copy.update')->middleware('permission:Site audit');
     Route::get('site-audit/admin', 'SiteAuditAdminController@index')->name('pages.site-audit.admin')->middleware(['permission:Site audit', 'role:Super Admin|admin']);
     Route::post('site-audit/admin/settings', 'SiteAuditAdminController@updateSettings')->name('pages.site-audit.admin.settings')->middleware(['permission:Site audit', 'role:Super Admin|admin']);
     Route::post('site-audit/admin/promote', 'SiteAuditAdminController@promoteWaiting')->name('pages.site-audit.admin.promote')->middleware(['permission:Site audit', 'role:Super Admin|admin']);

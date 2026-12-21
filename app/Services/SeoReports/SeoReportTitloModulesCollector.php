@@ -7,6 +7,7 @@ use App\DomainMonitoring;
 use App\ProjectRelevanceHistory;
 use App\SeoChecklist\SeoChecklistItem;
 use App\SeoChecklist\SeoChecklistProject;
+use App\Services\SiteAudit\SiteAuditFindingCopyResolver;
 use App\Services\SiteAudit\SiteAuditFindingPresenter;
 use App\SiteAuditCrawl;
 use App\SiteAuditFinding;
@@ -60,7 +61,11 @@ class SeoReportTitloModulesCollector
         $warning = (int) ($buckets['warning'] ?? 0);
         $info = (int) ($buckets['info'] ?? 0);
         $pages = (int) ($crawl->pages_fetched ?: $crawl->pages_total ?: 0);
-        $topIssues = $this->auditTopIssues((int) $crawl->id, is_array($crawl->counts_json) ? $crawl->counts_json : []);
+        $topIssues = $this->auditTopIssues(
+            (int) $crawl->id,
+            is_array($crawl->counts_json) ? $crawl->counts_json : [],
+            (int) $project->user_id
+        );
 
         $summary = \App\SeoReports\SeoReportClientCopy::auditLead([
             'pages_fetched' => $pages,
@@ -441,8 +446,10 @@ class SeoReportTitloModulesCollector
      * @param array<string, mixed> $counts
      * @return list<array{code:string,title:string,severity:string,severity_label:string,count:int,what:?string}>
      */
-    private function auditTopIssues(int $crawlId, array $counts): array
+    private function auditTopIssues(int $crawlId, array $counts, int $ownerUserId = 0): array
     {
+        $resolver = app(SiteAuditFindingCopyResolver::class);
+        $catalog = $resolver->mergeCatalog(config('site_audit.findings', []), $ownerUserId);
         $rows = [];
         if ($counts !== []) {
             foreach ($counts as $code => $count) {
@@ -453,18 +460,19 @@ class SeoReportTitloModulesCollector
                 if ($n < 1) {
                     continue;
                 }
-                $meta = config('site_audit.findings.' . $code, []);
+                $meta = $catalog[$code] ?? [];
                 if (!is_array($meta) || $meta === []) {
                     continue;
                 }
                 $severity = (string) ($meta['severity'] ?? 'info');
+                $clientHelp = $resolver->resolveClientHelp($ownerUserId, $code, $meta);
                 $rows[] = [
                     'code' => $code,
                     'title' => (string) ($meta['title'] ?? $code),
                     'severity' => $severity,
                     'severity_label' => SiteAuditFindingPresenter::severityLabel($severity),
                     'count' => $n,
-                    'what' => isset($meta['description']) ? (string) $meta['description'] : null,
+                    'what' => $clientHelp,
                 ];
             }
         } else {
@@ -481,15 +489,16 @@ class SeoReportTitloModulesCollector
             }
             foreach ($grouped as $row) {
                 $code = (string) $row->code;
-                $meta = config('site_audit.findings.' . $code, []);
+                $meta = $catalog[$code] ?? config('site_audit.findings.' . $code, []);
                 $severity = (string) ($row->severity ?: ($meta['severity'] ?? 'info'));
+                $clientHelp = $resolver->resolveClientHelp($ownerUserId, $code, is_array($meta) ? $meta : []);
                 $rows[] = [
                     'code' => $code,
                     'title' => (string) ($meta['title'] ?? $code),
                     'severity' => $severity,
                     'severity_label' => SiteAuditFindingPresenter::severityLabel($severity),
                     'count' => (int) $row->c,
-                    'what' => isset($meta['description']) ? (string) $meta['description'] : null,
+                    'what' => $clientHelp,
                 ];
             }
         }
