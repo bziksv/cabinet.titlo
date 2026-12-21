@@ -10,6 +10,14 @@
     $insights = $snapshot['insights'] ?? [];
     $comments = is_array($report->comments_json ?? null) ? $report->comments_json : [];
     $isPublic = !empty($isPublicView);
+    $isLite = !empty($lite);
+    $legacyClientSections = \App\SeoReports\SeoReportClientCopy::legacyClientSections();
+    $reportDomainEarly = (string) (($snapshot['cover']['domain'] ?? null) ?: ($project->domain ?? ''));
+    $landingTitles = \App\SeoReports\SeoReportLandingTitles::forSnapshot(
+        is_array($snapshot) ? $snapshot : [],
+        $reportDomainEarly,
+        (int) ($project->user_id ?? 0)
+    );
     $brand = \App\SeoReports\SeoReportBrandColor::normalize(
         $cover['agency']['brand_color'] ?? ($project->brand_color ?: '#1d4ed8')
     );
@@ -36,6 +44,9 @@
             continue;
         }
         if ($key === 'billing' && empty($positions['billing'])) {
+            continue;
+        }
+        if (!$isLite && in_array($key, $legacyClientSections, true)) {
             continue;
         }
         $enabled = array_key_exists('enabled', $section) ? !empty($section['enabled']) : true;
@@ -279,7 +290,7 @@
         @endif
     @endif
 
-    @if(!empty($kpiGoalsEval))
+    @if($isLite && !empty($kpiGoalsEval))
         <section class="cabinet-sr-goals-strip" id="sr-kpi-goals-strip">
             @foreach($kpiGoalsEval as $g)
                 @php
@@ -322,6 +333,9 @@
                 continue;
             }
             if ($key === 'billing' && empty($positions['billing'])) {
+                continue;
+            }
+            if (!$isLite && in_array($key, $legacyClientSections, true)) {
                 continue;
             }
             $enabled = array_key_exists('enabled', $section) ? !empty($section['enabled']) : true;
@@ -527,7 +541,10 @@
                 @endif
 
                 @php
-                    $trafficComment = $comments['traffic'] ?? ($traffic['auto_comment'] ?? null);
+                    $trafficComment = trim((string) ($comments['traffic'] ?? ''));
+                    if ($trafficComment === '') {
+                        $trafficComment = \App\SeoReports\SeoReportClientCopy::trafficLead(is_array($traffic) ? $traffic : null);
+                    }
                 @endphp
                 @if($trafficComment && $metricOn('traffic', 'comment'))
                     <p class="cabinet-sr-comment mt-2">{{ $trafficComment }}</p>
@@ -1698,7 +1715,7 @@
                         <table class="cabinet-sr-data-table">
                             <thead>
                             <tr>
-                                <th>{{ __('Severity') }}</th>
+                                <th>Статус</th>
                                 <th>{{ __('Problem') }}</th>
                                 <th>{{ __('Updated') }}</th>
                             </tr>
@@ -1708,7 +1725,7 @@
                                 <tr>
                                     <td>
                                         <span class="cabinet-sr-badge @if(($problem['severity'] ?? '') === 'FATAL') cabinet-sr-badge--warn @elseif(($problem['severity'] ?? '') === 'CRITICAL') cabinet-sr-badge--warn @else cabinet-sr-badge--manual @endif">
-                                            {{ $problem['severity'] ?? '—' }}
+                                            {{ \App\SeoReports\SeoReportClientCopy::webmasterSeverity($problem['severity'] ?? null) }}
                                         </span>
                                     </td>
                                     <td>{{ $problem['label'] ?? ($problem['code'] ?? '—') }}</td>
@@ -1731,7 +1748,7 @@
                         @foreach($sc['meta_duplicates'] as $problem)
                             <li>
                                 <strong>{{ $problem['label'] ?? ($problem['code'] ?? '—') }}</strong>
-                                <span class="text-secondary">· {{ $problem['severity'] ?? '' }}</span>
+                                <span class="text-secondary">· {{ \App\SeoReports\SeoReportClientCopy::webmasterSeverity($problem['severity'] ?? null) }}</span>
                             </li>
                         @endforeach
                     </ul>
@@ -2192,10 +2209,10 @@
                     $pagesFetched = (int) ($a['pages_fetched'] ?? 0);
                     $bucketTotal = max(1, (int) ($b['critical'] ?? 0) + (int) ($b['other'] ?? 0) + (int) ($b['important'] ?? 0) + (int) ($b['warning'] ?? 0) + (int) ($b['info'] ?? 0));
                 @endphp
-                @if(!empty($a['summary']))
-                    <p class="cabinet-sr-comment">{{ $a['summary'] }}</p>
+                @php $auditLead = \App\SeoReports\SeoReportClientCopy::auditLead($a); @endphp
+                @if($auditLead !== '')
+                    <p class="cabinet-sr-comment">{{ $auditLead }}</p>
                 @endif
-                <p class="small text-secondary mb-2">{{ $a['hint'] ?? __('SEO report audit hint') }}</p>
                 <div class="cabinet-sr-kpi-grid">
                     <div class="cabinet-sr-kpi">
                         <div class="cabinet-sr-kpi__label">{{ __('Pages checked') }}</div>
@@ -2214,10 +2231,11 @@
                         </div>
                     @endforeach
                 </div>
-                @if(!empty($a['finished_at']))
+                @php $auditFinished = \App\SeoReports\SeoReportClientCopy::auditFinishedLabel($a); @endphp
+                @if($auditFinished)
                     <p class="small text-secondary mt-2 mb-0">
                         {{ __('Crawl finished at') }}:
-                        {{ \Carbon\Carbon::parse($a['finished_at'])->format('d.m.Y H:i') }}
+                        {{ $auditFinished }}
                     </p>
                 @endif
                 @if($topIssues !== [])
@@ -2227,7 +2245,7 @@
                             <thead>
                             <tr>
                                 <th>{{ __('Issue') }}</th>
-                                <th>{{ __('Severity') }}</th>
+                                <th>Статус</th>
                                 <th>{{ __('Count') }}</th>
                             </tr>
                             </thead>
@@ -2365,35 +2383,6 @@
                 <p class="small text-secondary mb-0">{{ __('Placeholder: data will be collected on generate') }}</p>
             @endif
 
-            @if($isPublic && $enabled && $clientVisible)
-                <div class="cabinet-sr-react" data-sr-react-section="{{ $key }}">
-                    <div class="cabinet-sr-react__label">{{ __('SEO report client feedback label') }}</div>
-                    <div class="cabinet-sr-react__actions">
-                        <button type="button" data-sr-react="like" title="{{ __('SEO report react like tip') }}">
-                            👍 {{ __('Looks good') }}
-                        </button>
-                        <button type="button" data-sr-react="question" title="{{ __('SEO report react question tip') }}">
-                            {{ __('Ask a question') }}
-                        </button>
-                        <button type="button" data-sr-react="clarify" title="{{ __('SEO report react clarify tip') }}">
-                            {{ __('Need clarification') }}
-                        </button>
-                    </div>
-                    <div class="cabinet-sr-react__form" data-sr-react-form hidden>
-                        <label class="cabinet-sr-react__form-label" data-sr-react-form-label></label>
-                        <textarea class="cabinet-sr-react__textarea"
-                                  data-sr-react-text
-                                  rows="3"
-                                  maxlength="500"
-                                  placeholder="{{ __('SEO report react comment placeholder') }}"></textarea>
-                        <div class="cabinet-sr-react__form-actions">
-                            <button type="button" data-sr-react-send>{{ __('Send to manager') }}</button>
-                            <button type="button" data-sr-react-cancel>{{ __('Cancel') }}</button>
-                        </div>
-                    </div>
-                    <p class="cabinet-sr-react__status" data-sr-react-status hidden></p>
-                </div>
-            @endif
         </section>
     @endforeach
     </div>

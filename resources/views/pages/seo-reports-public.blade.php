@@ -21,21 +21,8 @@
                 return $s;
             })->all(),
             'isPublicView' => true,
+            'lite' => !empty($lite),
         ])
-        @if(empty($presentation) && $report->status === 'ready')
-            <form class="cabinet-sr-public__approve" method="post"
-                  action="{{ route('seo-reports.public.approve', ['token' => $report->public_token]) }}">
-                @csrf
-                <button type="submit" class="btn btn-primary btn-sm">{{ __('Approve report') }}</button>
-                <span class="small text-secondary">{{ __('Confirm you reviewed this SEO report') }}</span>
-            </form>
-        @elseif($report->status === 'approved_by_client')
-            <p class="cabinet-sr-public__approved">{{ __('Report approved by client') }}
-                @if($report->approved_at)
-                    · {{ $report->approved_at->format('d.m.Y H:i') }}
-                @endif
-            </p>
-        @endif
         <p class="cabinet-sr-public__footer">
             {{ __('Powered by Titlo') }}
             @if(empty($presentation) && !empty($report->public_token))

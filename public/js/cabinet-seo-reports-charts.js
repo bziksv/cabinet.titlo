@@ -159,11 +159,90 @@
         var curLabel = canvas.getAttribute('data-sr-compare-cur-label') || '';
         var colorPrev = '#f5c896';
         var colorCur = '#8fd4cb';
+        var textLayer = canvas.parentElement
+            ? canvas.parentElement.querySelector('[data-sr-compare-text]')
+            : null;
 
-        // Подписи на столбцах без chartjs-plugin-datalabels (он ломал первый layout)
+        function ensureSpans(host, count, className) {
+            if (!host) return;
+            while (host.children.length < count) {
+                var span = document.createElement('span');
+                span.className = className;
+                host.appendChild(span);
+            }
+            while (host.children.length > count) {
+                host.removeChild(host.lastChild);
+            }
+        }
+
+        function tickText(tick) {
+            if (!tick) return '';
+            if (Array.isArray(tick.label)) return tick.label.join(' ');
+            if (tick.label !== undefined && tick.label !== null && tick.label !== '') {
+                return String(tick.label);
+            }
+            return formatNum(tick.value);
+        }
+
+        // Подписи графика — обычный текст: canvas Chart.js мышью не выделить.
+        function syncCompareText(chart) {
+            if (!textLayer || !chart) return;
+            var xScale = chart.scales.x;
+            var yScale = chart.scales.y;
+            if (!xScale || !yScale) return;
+
+            var xHost = textLayer.querySelector('[data-sr-compare-xlabels]');
+            var chartLabels = chart.data.labels || [];
+            ensureSpans(xHost, chartLabels.length, 'cabinet-sr-traffic-hero__xlabel');
+            chartLabels.forEach(function (label, i) {
+                var el = xHost.children[i];
+                el.textContent = label;
+                el.style.left = xScale.getPixelForTick(i) + 'px';
+                el.style.top = (xScale.top + 6) + 'px';
+            });
+
+            var yHost = textLayer.querySelector('[data-sr-compare-ylabels]');
+            var yTicks = yScale.ticks || [];
+            ensureSpans(yHost, yTicks.length, 'cabinet-sr-traffic-hero__ytick');
+            yTicks.forEach(function (tick, i) {
+                var el = yHost.children[i];
+                el.textContent = tickText(tick);
+                el.style.left = (yScale.right - 8) + 'px';
+                el.style.top = yScale.getPixelForTick(i) + 'px';
+            });
+
+            var values = [];
+            chart.data.datasets.forEach(function (ds, di) {
+                var meta = chart.getDatasetMeta(di);
+                if (meta.hidden) return;
+                meta.data.forEach(function (el, i) {
+                    var v = ds.data[i];
+                    if (v === null || v === undefined) return;
+                    var x = el.x;
+                    var y = Math.min(el.y, el.base) - 4;
+                    if (!isFinite(x) || !isFinite(y)) return;
+                    values.push({ text: formatNum(v), x: x, y: y });
+                });
+            });
+            var vHost = textLayer.querySelector('[data-sr-compare-vlabels]');
+            ensureSpans(vHost, values.length, 'cabinet-sr-traffic-hero__barlabel');
+            values.forEach(function (item, i) {
+                var el = vHost.children[i];
+                el.textContent = item.text;
+                el.style.left = item.x + 'px';
+                el.style.top = item.y + 'px';
+            });
+
+            textLayer.classList.add('is-ready');
+        }
+
         var valueLabelsPlugin = {
             id: 'srCompareValueLabels',
             afterDatasetsDraw: function (chart) {
+                if (textLayer) {
+                    syncCompareText(chart);
+                    return;
+                }
                 var ctx = chart.ctx;
                 ctx.save();
                 ctx.fillStyle = '#334155';
@@ -248,9 +327,13 @@
                     x: {
                         grid: { display: false },
                         ticks: {
+                            display: !textLayer,
                             color: '#334155',
                             font: { size: 13, weight: '600' },
                         },
+                        afterFit: textLayer ? function (scale) {
+                            scale.height = Math.max(scale.height, 28);
+                        } : undefined,
                     },
                     y: {
                         beginAtZero: true,
@@ -260,6 +343,7 @@
                             drawBorder: false,
                         },
                         ticks: {
+                            display: !textLayer,
                             color: '#94a3b8',
                             font: { size: 11, weight: '600' },
                             callback: function (v) {
@@ -269,6 +353,9 @@
                                 return formatNum(v);
                             },
                         },
+                        afterFit: textLayer ? function (scale) {
+                            scale.width = Math.max(scale.width, 40);
+                        } : undefined,
                     },
                 },
             },

@@ -73,6 +73,15 @@
                     role="img"
                     aria-label="{{ __('Traffic period compare chart') }}"
                     height="260"></canvas>
+                <div class="cabinet-sr-traffic-hero__text" data-sr-compare-text>
+                    <div data-sr-compare-ylabels></div>
+                    <div data-sr-compare-vlabels></div>
+                    <div data-sr-compare-xlabels>
+                        @foreach($chartRows as $row)
+                            <span class="cabinet-sr-traffic-hero__xlabel">{{ $row['label'] }}</span>
+                        @endforeach
+                    </div>
+                </div>
             </div>
             <div class="cabinet-sr-traffic-hero__legend" aria-hidden="true">
                 <span class="is-prev">{{ __('Previous period') }}</span>

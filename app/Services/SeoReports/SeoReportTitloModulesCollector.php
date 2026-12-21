@@ -62,11 +62,14 @@ class SeoReportTitloModulesCollector
         $pages = (int) ($crawl->pages_fetched ?: $crawl->pages_total ?: 0);
         $topIssues = $this->auditTopIssues((int) $crawl->id, is_array($crawl->counts_json) ? $crawl->counts_json : []);
 
-        $summary = $critical > 0
-            ? __('SEO report audit summary critical', ['count' => $critical, 'pages' => $pages])
-            : ($warning > 0
-                ? __('SEO report audit summary warnings', ['count' => $warning, 'pages' => $pages])
-                : __('SEO report audit summary ok', ['pages' => $pages]));
+        $summary = \App\SeoReports\SeoReportClientCopy::auditLead([
+            'pages_fetched' => $pages,
+            'buckets' => [
+                'critical' => $critical,
+                'warning' => $warning,
+            ],
+            'top_issues' => $topIssues,
+        ]);
 
         return [
             'ok' => true,
@@ -250,7 +253,7 @@ class SeoReportTitloModulesCollector
             ->all();
 
         $horizonEnd = ($to ? $to->copy() : Carbon::now())->addDays(21)->endOfDay();
-        $plan = $project->items()
+        $planRows = $project->items()
             ->where('include_in_report', true)
             ->whereIn('status', SeoChecklistItem::OPEN_STATUSES)
             ->where(function ($q) use ($horizonEnd) {
@@ -261,21 +264,36 @@ class SeoReportTitloModulesCollector
             ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END')
             ->orderBy('due_at')
             ->orderBy('id')
-            ->limit(30)
-            ->get(['id', 'title', 'status', 'due_at', 'parent_id', 'code', 'links_json'])
-            ->map(static function (SeoChecklistItem $item) {
-                $due = $item->due_at;
-                return [
-                    'id' => (int) $item->id,
-                    'title' => (string) $item->title,
-                    'status' => (string) $item->status,
-                    'due_at' => $due ? $due->format('Y-m-d') : null,
-                    'overdue' => $item->isOverdue(),
-                    'audit' => SeoReportAuditPages::refFromItem((string) $item->code, $item->links_json),
-                ];
-            })
-            ->values()
-            ->all();
+            ->get(['id', 'title', 'status', 'due_at', 'parent_id', 'code', 'links_json']);
+
+        // Задачи аудита не должны выпадать из плана: лимит раньше отрезал их
+        // после шаблонных пунктов с более ранним сроком.
+        $auditRows = [];
+        $otherRows = [];
+        foreach ($planRows as $item) {
+            if (strpos((string) $item->code, SeoReportAuditPages::CODE_PREFIX) === 0) {
+                $auditRows[] = $item;
+            } else {
+                $otherRows[] = $item;
+            }
+        }
+        $planRows = array_merge($auditRows, $otherRows);
+        if (count($planRows) > 200) {
+            $planRows = array_slice($planRows, 0, 200);
+        }
+
+        $plan = [];
+        foreach ($planRows as $item) {
+            $due = $item->due_at;
+            $plan[] = [
+                'id' => (int) $item->id,
+                'title' => (string) $item->title,
+                'status' => (string) $item->status,
+                'due_at' => $due ? $due->format('Y-m-d') : null,
+                'overdue' => $item->isOverdue(),
+                'audit' => SeoReportAuditPages::refFromItem((string) $item->code, $item->links_json),
+            ];
+        }
 
         return ['closed' => $closed, 'plan' => $plan];
     }

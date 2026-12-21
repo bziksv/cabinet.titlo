@@ -2569,18 +2569,51 @@
     stroke-width: 1;
 }
 
+.cabinet-sr-traffic-hero__text {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.cabinet-sr-traffic-hero__text.is-ready {
+    visibility: visible;
+}
+
+.cabinet-sr-traffic-hero__text span {
+    position: absolute;
+    pointer-events: auto;
+    cursor: text;
+    -webkit-user-select: text;
+    user-select: text;
+    white-space: nowrap;
+    line-height: 1;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
 .cabinet-sr-traffic-hero__ytick {
     fill: #94a3b8;
+    color: #94a3b8;
     font-size: 11px;
     font-weight: 600;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+.cabinet-sr-traffic-hero__text .cabinet-sr-traffic-hero__ytick {
+    transform: translate(-100%, -50%);
+}
+
 .cabinet-sr-traffic-hero__xlabel {
     fill: #334155;
+    color: #334155;
     font-size: 13px;
     font-weight: 600;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.cabinet-sr-traffic-hero__text .cabinet-sr-traffic-hero__xlabel {
+    transform: translateX(-50%);
 }
 
 .cabinet-sr-traffic-hero__rect.is-prev {
@@ -2593,10 +2626,25 @@
 
 .cabinet-sr-traffic-hero__barlabel {
     fill: #334155;
+    color: #334155;
     font-size: 11px;
     font-weight: 700;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     pointer-events: none;
+}
+
+.cabinet-sr-traffic-hero__text .cabinet-sr-traffic-hero__barlabel {
+    pointer-events: auto;
+    transform: translate(-50%, -100%);
+}
+
+.cabinet-sr-public--dark .cabinet-sr-traffic-hero__xlabel,
+.cabinet-sr-public--dark .cabinet-sr-traffic-hero__barlabel {
+    color: #e2e8f0;
+}
+
+.cabinet-sr-public--dark .cabinet-sr-traffic-hero__ytick {
+    color: #94a3b8;
 }
 
 .cabinet-sr-traffic-hero__legend {
@@ -3425,6 +3473,15 @@
 
 .cabinet-sr-url__link:hover {
     text-decoration: underline;
+}
+
+.cabinet-sr-url__path {
+    display: block;
+    margin-top: 0.1rem;
+    font-size: 0.74rem;
+    color: #64748b;
+    word-break: break-all;
+    font-weight: 400;
 }
 
 .cabinet-sr-bars {

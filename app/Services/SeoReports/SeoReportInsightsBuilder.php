@@ -152,19 +152,7 @@ class SeoReportInsightsBuilder
         if (!$traffic) {
             return null;
         }
-        $visits = $traffic['kpis']['visits']['delta_pct'] ?? null;
-        $bounce = $traffic['kpis']['bounce_rate']['delta_pct'] ?? null;
-        $parts = [];
-        if ($visits !== null) {
-            $parts[] = ((float) $visits >= 0 ? 'Трафик вырос' : 'Трафик снизился')
-                . ' на ' . abs((float) $visits) . '%';
-        }
-        if ($bounce !== null) {
-            $parts[] = ((float) $bounce <= 0 ? 'отказы улучшились' : 'отказы выросли')
-                . ' (' . $this->fmtDelta((float) $bounce) . ')';
-        }
-
-        return $parts !== [] ? implode('; ', $parts) . '.' : null;
+        return \App\SeoReports\SeoReportClientCopy::trafficLead($traffic);
     }
 
     /**
