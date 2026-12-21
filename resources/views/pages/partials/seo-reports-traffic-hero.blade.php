@@ -37,7 +37,9 @@
         $chartRows[] = [
             'key' => $metric,
             'label' => $metric === 'users' ? __('Visitors') : ($kpiLabels[$metric] ?? $metric),
-            'kpiTitle' => __($kpiTitleKeys[$metric] ?? ($kpiLabels[$metric] ?? $metric)),
+            'kpiTitle' => ($metric === 'visits' && !empty($traffic['exclude_direct']))
+                ? __('Visits without direct')
+                : __($kpiTitleKeys[$metric] ?? ($kpiLabels[$metric] ?? $metric)),
             'cur' => $cur,
             'prev' => $prev,
             'delta' => $delta,

@@ -35,6 +35,9 @@
         if ($key === 'cover') {
             continue;
         }
+        if ($key === 'billing' && empty($positions['billing'])) {
+            continue;
+        }
         $enabled = array_key_exists('enabled', $section) ? !empty($section['enabled']) : true;
         $clientVisible = array_key_exists('client_visible', $section) ? !empty($section['client_visible']) : true;
         if ($isPublic && !$clientVisible) {
@@ -58,6 +61,17 @@
             is_string($name) ? $name : (string) ($name ?? ''),
             $id
         );
+    };
+    $engineLabel = static function ($engine): string {
+        $key = strtolower(trim((string) $engine));
+        if ($key === 'yandex') {
+            return 'Яндекс';
+        }
+        if ($key === 'google') {
+            return 'Google';
+        }
+
+        return $engine !== null && $engine !== '' ? (string) $engine : '—';
     };
     $fmtKpiMetric = static function (string $metric, $value) use ($fmtNum, $fmtDur): string {
         if ($value === null || $value === '') {
@@ -206,7 +220,7 @@
                         @endphp
                         <div class="cabinet-sr-kpi">
                             <div class="cabinet-sr-kpi__label">
-                                <span class="cabinet-sr-tip" title="{{ __('Metric tip: :name', ['name' => $card['label']]) }}">{{ $card['label'] }}</span>
+                                <span class="cabinet-sr-tip">{{ ($cardKey === 'visits' && !empty($traffic['exclude_direct'])) ? __('Visits without direct') : ($cardKey === 'top10' ? 'ТОП-10' : $card['label']) }}</span>
                             </div>
                             @include('pages.partials.seo-reports-kpi-compare', [
                                 'curValue' => $cardCur !== null ? $cardCur : null,
@@ -218,6 +232,9 @@
                                 'deltaDisplay' => !empty($card['delta']) ? $card['delta'] : null,
                                 'deltaClass' => $card['delta_class'] ?? '',
                             ])
+                            @if($cardKey === 'bounce_rate' && !empty($traffic['exclude_direct']))
+                                <div class="cabinet-sr-kpi__delta">{{ __('Without direct visits') }}</div>
+                            @endif
                         </div>
                     @endforeach
                 </section>
@@ -233,7 +250,7 @@
                     @endphp
                     <div class="cabinet-sr-kpi">
                         <div class="cabinet-sr-kpi__label">
-                            <span class="cabinet-sr-tip" title="{{ __('Metric tip: :name', ['name' => $card['label']]) }}">{{ $card['label'] }}</span>
+                            <span class="cabinet-sr-tip">{{ ($cardKey === 'visits' && !empty($traffic['exclude_direct'])) ? __('Visits without direct') : ($cardKey === 'top10' ? 'ТОП-10' : $card['label']) }}</span>
                         </div>
                         @include('pages.partials.seo-reports-kpi-compare', [
                             'curValue' => $cardCur !== null ? $cardCur : null,
@@ -304,6 +321,9 @@
             if ($key === 'cover') {
                 continue;
             }
+            if ($key === 'billing' && empty($positions['billing'])) {
+                continue;
+            }
             $enabled = array_key_exists('enabled', $section) ? !empty($section['enabled']) : true;
             $clientVisible = array_key_exists('client_visible', $section) ? !empty($section['client_visible']) : true;
             if ($isPublic && !$clientVisible) {
@@ -345,6 +365,48 @@
                     @if(!empty($section['message'])) {{ $section['message'] }} @endif
                     <a href="{{ route('pages.seo-reports.settings', ['id' => $project->id]) }}">{{ __('Connect source') }}</a>
                 </p>
+            @elseif($key === 'billing' && !empty($positions['billing']))
+                @php
+                    $bill = $positions['billing'];
+                    $billBudget = (float) ($bill['budget'] ?? 0);
+                    $billPaid = (float) ($bill['paid'] ?? 0);
+                    $billPct = $billBudget > 0 ? min(100, round(100 * $billPaid / $billBudget)) : 0;
+                    $billWords = max(1, (int) ($bill['words'] ?? 0));
+                    $billTop = (int) ($bill['top10_now'] ?? 0);
+                    $billTopPct = round(100 * $billTop / $billWords, 1);
+                    $billEngine = trim(($bill['engine'] ?? '') === 'yandex' ? 'Яндекса' : (string) ($bill['engine'] ?? ''));
+                    $billRegion = trim((string) ($bill['region'] ?? ''));
+                    $billMonth = !empty($bill['period_to'])
+                        ? \Carbon\Carbon::parse($bill['period_to'])->locale('ru')->translatedFormat('F')
+                        : '';
+                @endphp
+                <p class="cabinet-sr-pay-rule">
+                    {{ __('TOP-10 payment rule', [
+                        'engine' => $billEngine !== '' ? $billEngine : __('search engine'),
+                        'region' => $billRegion !== '' ? $billRegion : __('the selected region'),
+                    ]) }}
+                    <b>{{ $fmtNum($billBudget) }} ₽</b>.
+                </p>
+                <div class="cabinet-sr-goals-strip--pay">
+                    <div class="cabinet-sr-goal-card cabinet-sr-goal-card--green">
+                        <div class="cabinet-sr-goal-card__label">{{ __('TOP-10 payment for period') }}@if($billMonth !== '') {{ $billMonth }}@endif</div>
+                        <div class="cabinet-sr-goal-card__pct">{{ $fmtNum($billPaid) }} ₽</div>
+                        <div class="cabinet-sr-goal-card__bar" aria-hidden="true"><i style="width: {{ $billPct }}%"></i></div>
+                        <div class="cabinet-sr-goal-card__meta">{{ $fmtNum($billPct) }}% {{ __('of month limit') }}<span class="cabinet-sr-goal-card__meta-hint">{{ __('accrued / month limit') }}</span></div>
+                    </div>
+                    <div class="cabinet-sr-goal-card cabinet-sr-goal-card--green">
+                        <div class="cabinet-sr-goal-card__label">{{ __('Queries in TOP-10 now') }}</div>
+                        <div class="cabinet-sr-goal-card__pct">{{ $fmtNum($billTop) }} из {{ $fmtNum($bill['words'] ?? 0) }}</div>
+                        <div class="cabinet-sr-goal-card__bar" aria-hidden="true"><i style="width: {{ min(100, $billTopPct) }}%"></i></div>
+                        <div class="cabinet-sr-goal-card__meta">{{ $fmtNum($billTopPct, 1) }}%<span class="cabinet-sr-goal-card__meta-hint">{{ __('Average for the period') }} — {{ $fmtNum($bill['top10_avg'] ?? 0, 1) }}</span></div>
+                        <div class="cabinet-sr-goal-card__why">{{ __('Payment now') }} — {{ $fmtNum($bill['now_pay'] ?? 0) }} ₽ {{ __('per day') }}</div>
+                    </div>
+                </div>
+                <div class="cabinet-sr-kpi-grid">
+                    <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Days in TOP-10') }}</div><div class="cabinet-sr-kpi__value">{{ $fmtNum($bill['days10'] ?? 0) }}</div><div class="cabinet-sr-kpi__delta">{{ __('Sum across all queries') }}</div></div>
+                    <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Average per day') }}</div><div class="cabinet-sr-kpi__value">{{ $fmtNum($bill['avg_day'] ?? 0) }} ₽</div><div class="cabinet-sr-kpi__delta">{{ $cover['period_label'] ?? '' }}</div></div>
+                    <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Month limit') }}</div><div class="cabinet-sr-kpi__value">{{ $fmtNum($billBudget) }} ₽</div><div class="cabinet-sr-kpi__delta">{{ __('Maximum amount for the month') }}</div></div>
+                </div>
             @elseif($key === 'summary')
                 @if($report->summary_text)
                     <div class="cabinet-sr-prose">{!! nl2br(e(\App\SeoReports\SeoReportMetrikaLabels::localizeText((string) $report->summary_text))) !!}</div>
@@ -362,6 +424,12 @@
                     $trafficMode = (string) ($traffic['mode'] ?? 'all');
                     $isSearchOnlyTraffic = $trafficMode === 'search_only';
                 @endphp
+                @if(!empty($traffic['exclude_direct']) && !$isSearchOnlyTraffic)
+                    <div class="cabinet-sr-excl">
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 6v5M10 14h.01"/></svg>
+                        <div><b>{{ __('Direct visits are excluded from traffic stats') }}</b> {{ __('Direct visits exclusion hint') }}</div>
+                    </div>
+                @endif
                 @if(!empty($traffic['scope_label']) && $trafficMode !== 'all')
                     <p class="cabinet-sr-traffic-scope-note">
                         {{ __('Traffic KPI scope') }}:
@@ -409,7 +477,7 @@
                                 }
                             @endphp
                             <div class="cabinet-sr-kpi">
-                                <div class="cabinet-sr-kpi__label">{{ $label }}</div>
+                                <div class="cabinet-sr-kpi__label">{{ ($metric === 'visits' && !empty($traffic['exclude_direct'])) ? __('Visits without direct') : $label }}</div>
                                 @include('pages.partials.seo-reports-kpi-compare', [
                                     'curValue' => $value,
                                     'prevValue' => $prev,
@@ -442,7 +510,7 @@
                                 }
                             @endphp
                             <div class="cabinet-sr-kpi">
-                                <div class="cabinet-sr-kpi__label">{{ $label }}</div>
+                                <div class="cabinet-sr-kpi__label">{{ ($metric === 'visits' && !empty($traffic['exclude_direct'])) ? __('Visits without direct') : $label }}</div>
                                 @include('pages.partials.seo-reports-kpi-compare', [
                                     'curValue' => $value,
                                     'prevValue' => $prev,
@@ -483,7 +551,7 @@
                                 <th>{{ __('Visits') }}</th>
                                 <th>{{ __('Bounce rate') }}</th>
                                 <th>{{ __('Page depth') }}</th>
-                                <th>{{ __('Avg. visit duration') }}</th>
+                                <th>{{ __('Time on site') }}</th>
                             </tr>
                             </thead>
                             <tbody>
@@ -667,6 +735,9 @@
 
                 @if(!empty($traffic['devices']) && $metricOn('traffic', 'devices'))
                     <h3 class="h6 mt-3">{{ __('Devices') }}</h3>
+                    @if(!empty($traffic['exclude_direct']))
+                        <p class="small text-secondary mb-2">{{ __('Devices without direct visits') }}</p>
+                    @endif
                     @php
                         $deviceSlices = [];
                         foreach (array_slice($traffic['devices'], 0, 8) as $row) {
@@ -691,7 +762,7 @@
                                 <th>{{ __('Traffic share') }}</th>
                                 <th>{{ __('Bounce rate') }}</th>
                                 <th>{{ __('Page depth') }}</th>
-                                <th>{{ __('Avg. visit duration') }}</th>
+                                <th>{{ __('Time on site') }}</th>
                             </tr>
                             </thead>
                             <tbody>
@@ -713,6 +784,9 @@
 
                 @if(!empty($traffic['geo']) && $metricOn('traffic', 'geo'))
                     <h3 class="h6 mt-3">{{ __('Geography') }}</h3>
+                    @if(!empty($traffic['exclude_direct']))
+                        <p class="small text-secondary mb-2">{{ __('Geography without direct visits') }}</p>
+                    @endif
                     <div class="table-responsive">
                         <table class="cabinet-sr-data-table">
                             <thead>
@@ -722,7 +796,7 @@
                                 <th>{{ __('Users') }}</th>
                                 <th>{{ __('Bounce rate') }}</th>
                                 <th>{{ __('Page depth') }}</th>
-                                <th>{{ __('Avg. visit duration') }}</th>
+                                <th>{{ __('Time on site') }}</th>
                             </tr>
                             </thead>
                             <tbody>
@@ -751,14 +825,15 @@
                 @endif
 
                 @if(!empty($traffic['landings']) && $metricOn('traffic', 'landings'))
-                    <h3 class="h6 mt-3">{{ __('Top landing pages') }}</h3>
+                    <h3 class="h6 mt-3 mb-1">{{ __('Landing pages') }}</h3>
+                    <p class="small text-secondary mb-2">{{ __('Landing pages hint') }}</p>
                     <div class="table-responsive">
                         <table class="cabinet-sr-data-table">
                             <thead>
                             <tr>
-                                <th>{{ __('URL') }}</th>
+                                <th>{{ __('Page') }}</th>
                                 <th>{{ __('Visits') }}</th>
-                                <th>{{ __('Delta') }}</th>
+                                <th>{{ __('Compared with previous period') }}</th>
                             </tr>
                             </thead>
                             <tbody>
@@ -781,12 +856,13 @@
                 @endif
 
                 @if(!empty($traffic['landings_search']) && $metricOn('traffic', 'landings_search'))
-                    <h3 class="h6 mt-3">{{ __('Top landing pages from search') }}</h3>
+                    <h3 class="h6 mt-3 mb-1">{{ __('Landing pages from search') }}</h3>
+                    <p class="small text-secondary mb-2">{{ __('Landing pages from search hint') }}</p>
                     <div class="table-responsive">
                         <table class="cabinet-sr-data-table">
                             <thead>
                             <tr>
-                                <th>{{ __('URL') }}</th>
+                                <th>{{ __('Page') }}</th>
                                 <th>{{ __('Visits') }}</th>
                             </tr>
                             </thead>
@@ -826,15 +902,24 @@
             @elseif($key === 'positions' && is_array($positions))
                 @php
                     $sum = $positions['summary'] ?? [];
+                    $detailSummary = is_array($positions['detail']['summary'] ?? null) ? $positions['detail']['summary'] : null;
+                    if ($detailSummary) {
+                        $sum = array_merge($sum, $detailSummary);
+                    }
+                    $posWords = max(0, (int) ($sum['words'] ?? 0));
                     $dyn = $positions['dynamics'] ?? [];
+                    $detailRows = is_array($positions['detail']['rows'] ?? null) ? $positions['detail']['rows'] : [];
                 @endphp
                 @if($metricOn('positions', 'summary'))
                 <div class="cabinet-sr-kpi-grid">
-                    @foreach(['top3' => 'TOP-3', 'top10' => 'TOP-10', 'top30' => 'TOP-30', 'top100' => 'TOP-100'] as $k => $label)
+                    @foreach(['top3' => 'ТОП-3', 'top10' => 'ТОП-10', 'top30' => 'ТОП-30', 'top100' => 'ТОП-100'] as $k => $label)
+                        @php $topCount = isset($sum[$k]) && $sum[$k] !== '' && $sum[$k] !== null ? (int) $sum[$k] : null; @endphp
                         <div class="cabinet-sr-kpi">
                             <div class="cabinet-sr-kpi__label">{{ $label }}</div>
-                            <div class="cabinet-sr-kpi__value">{{ $sum[$k] ?? '—' }}</div>
-                            @if(isset($sum['diff_' . $k]) && $sum['diff_' . $k] !== null && $sum['diff_' . $k] !== '')
+                            <div class="cabinet-sr-kpi__value">{{ $topCount !== null ? $fmtNum($topCount) : '—' }}</div>
+                            @if($topCount !== null && $posWords > 0)
+                                <div class="cabinet-sr-kpi__delta">{{ $fmtNum(100 * $topCount / $posWords, 1) }}% {{ __('of queries') }}</div>
+                            @elseif(isset($sum['diff_' . $k]) && $sum['diff_' . $k] !== null && $sum['diff_' . $k] !== '')
                                 <div class="cabinet-sr-kpi__delta">{{ $sum['diff_' . $k] }}</div>
                             @endif
                         </div>
@@ -858,13 +943,17 @@
                     </div>
                 @endif
                 @if(!empty($positions['top_baskets']) && $metricOn('positions', 'top_baskets'))
-                    <h3 class="h6 mt-3">{{ __('TOP baskets') }}</h3>
+                    <h3 class="h6 mt-3">{{ __('Queries by SERP zone') }}</h3>
                     <div class="cabinet-sr-bars">
-                        @php $maxB = max(1, max(array_column($positions['top_baskets'], 'value') ?: [1])); @endphp
+                        @php
+                            $basketWords = max(1, $posWords ?: (int) ($positions['summary']['words'] ?? 1));
+                            $maxB = max(1, max(array_column($positions['top_baskets'], 'value') ?: [1]));
+                        @endphp
                         @foreach($positions['top_baskets'] as $b)
+                            @php $bv = (int) ($b['value'] ?? 0); @endphp
                             <div class="cabinet-sr-bars__row">
-                                <span>{{ $b['label'] }} ({{ $b['value'] }}@if(!empty($b['diff'])) {{ $b['diff'] }}@endif)</span>
-                                <i style="width: {{ max(4, (int) round(100 * ($b['value'] ?? 0) / $maxB)) }}%"></i>
+                                <span>{{ preg_replace('/^TOP-/', 'ТОП-', (string) ($b['label'] ?? '')) }} — {{ $fmtNum($bv) }} ({{ $fmtNum(100 * $bv / $basketWords, 0) }}%)</span>
+                                <i style="width: {{ max(4, (int) round(100 * $bv / $maxB)) }}%"></i>
                             </div>
                         @endforeach
                     </div>
@@ -872,20 +961,20 @@
                 @if(!empty($positions['visibility_by_engine']) && $metricOn('positions', 'visibility_by_engine'))
                     <h3 class="h6 mt-3">{{ __('Visibility by search engine') }}</h3>
                     <div class="table-responsive">
-                        <table class="cabinet-sr-data-table">
+                        <table class="cabinet-sr-data-table cabinet-sr-data-table--engines">
                             <thead>
                             <tr>
                                 <th>{{ __('Search engine') }}</th>
                                 <th>{{ __('Region') }}</th>
-                                <th>TOP-10 %</th>
-                                <th>TOP-10</th>
-                                <th>{{ __('Queries') }}</th>
+                                <th>{{ __('Share in TOP-10') }}</th>
+                                <th>{{ __('In TOP-10') }}</th>
+                                <th>{{ __('Total queries') }}</th>
                             </tr>
                             </thead>
                             <tbody>
                             @foreach($positions['visibility_by_engine'] as $row)
                                 <tr>
-                                    <td>{{ $row['engine'] }}</td>
+                                    <td>{{ $engineLabel($row['engine'] ?? '') }}</td>
                                     <td>{{ $row['region'] ?? '—' }}</td>
                                     <td>{{ $fmtNum($row['pct'] ?? 0, 1) }}%</td>
                                     <td>{{ $row['top10'] ?? '—' }}</td>
@@ -896,25 +985,29 @@
                         </table>
                     </div>
                 @endif
-                @if(!empty($positions['visibility_series']) && $metricOn('positions', 'visibility_series'))
-                    <h3 class="h6 mt-3">{{ __('Visibility TOP-10') }}</h3>
-                    <div class="cabinet-sr-spark" aria-hidden="true">
-                        @php
-                            $vals = array_column($positions['visibility_series'], 'pct');
-                            $max = max(1, max($vals ?: [1]));
-                        @endphp
-                        @foreach($positions['visibility_series'] as $point)
-                            <span title="{{ $point['date'] }}: {{ $point['pct'] }}%"
-                                  style="height: {{ max(8, (int) round(48 * $point['pct'] / $max)) }}px"></span>
-                        @endforeach
-                    </div>
-                    <p class="small text-secondary mb-0 mt-1">
-                        {{ __('Share of queries in TOP-10 by day') }}
-                        @php $last = end($positions['visibility_series']); @endphp
-                        @if($last)
-                            · {{ __('Now') }}: {{ $last['pct'] }}% ({{ $last['top10'] }}/{{ $last['words'] }})
-                        @endif
-                    </p>
+                @if($metricOn('positions', 'visibility_series'))
+                    @php
+                        $topSeries = [];
+                        $seriesSrc = !empty($positions['detail']['series'])
+                            ? $positions['detail']['series']
+                            : ($positions['visibility_series'] ?? []);
+                        foreach ($seriesSrc as $point) {
+                            if (!empty($point['date'])) {
+                                $topSeries[$point['date']] = (int) ($point['top10'] ?? 0);
+                            }
+                        }
+                        $seriesNow = $seriesSrc !== [] ? $seriesSrc[count($seriesSrc) - 1] : null;
+                    @endphp
+                    @if($topSeries !== [])
+                        @include('pages.partials.seo-reports-day-chart', [
+                            'series' => $topSeries,
+                            'title' => __('Queries in TOP-10 by day'),
+                            'unitLabel' => __('Queries in TOP-10'),
+                            'statsMode' => 'top10',
+                            'nowTop10' => $seriesNow['top10'] ?? null,
+                            'nowWords' => $seriesNow['words'] ?? null,
+                        ])
+                    @endif
                 @endif
                 @if(
                     ($metricOn('positions', 'phrases_improved') && !empty($positions['phrases']['improved']))
@@ -951,32 +1044,6 @@
                             </div>
                         @endif
                     @endforeach
-                @endif
-                @if(!empty($positions['by_engine']) && $metricOn('positions', 'by_engine'))
-                    <div class="table-responsive mt-3">
-                        <table class="cabinet-sr-data-table">
-                            <thead>
-                            <tr>
-                                <th>{{ __('Search engine') }}</th>
-                                <th>{{ __('Region') }}</th>
-                                <th>{{ __('Queries') }}</th>
-                                <th>TOP-10</th>
-                                <th>TOP-100</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            @foreach($positions['by_engine'] as $row)
-                                <tr>
-                                    <td>{{ $row['engine'] }}</td>
-                                    <td>{{ $row['region'] ?? '—' }}</td>
-                                    <td>{{ $row['words'] ?? '—' }}</td>
-                                    <td>{{ $row['top10'] ?? '—' }}</td>
-                                    <td>{{ $row['top100'] ?? '—' }}</td>
-                                </tr>
-                            @endforeach
-                            </tbody>
-                        </table>
-                    </div>
                 @endif
                 @if(!empty($positions['quick_wins']) && $metricOn('positions', 'quick_wins'))
                     <h3 class="h6 mt-3">{{ __('Quick wins') }}</h3>
@@ -1038,17 +1105,23 @@
                             <tr>
                                 <th>{{ __('Group') }}</th>
                                 <th>{{ __('Queries') }}</th>
-                                <th>TOP-3</th>
-                                <th>TOP-10</th>
-                                <th>TOP-30</th>
-                                <th>TOP-100</th>
+                                <th>ТОП-3</th>
+                                <th>ТОП-10</th>
+                                <th>ТОП-30</th>
+                                <th>ТОП-100</th>
                             </tr>
                             </thead>
                             <tbody>
                             @foreach($positions['groups'] as $g)
                                 @php $gw = max(1, (int) ($g['words'] ?? 0)); @endphp
                                 <tr>
-                                    <td>{{ $g['name'] ?? '—' }}</td>
+                                    <td>
+                                        @if($detailRows !== [])
+                                            <button type="button" class="cabinet-sr-pd-glink" data-pd-open="{{ $g['name'] ?? '' }}">{{ $g['name'] ?? '—' }}</button>
+                                        @else
+                                            {{ $g['name'] ?? '—' }}
+                                        @endif
+                                    </td>
                                     <td>{{ $fmtNum($g['words'] ?? 0) }}</td>
                                     <td>
                                         {{ $fmtNum($g['top3'] ?? 0) }}
@@ -1085,6 +1158,14 @@
                 @endif
                 @if(!empty($positions['note']))
                     <p class="small text-secondary mb-0 mt-2">{{ $positions['note'] }}</p>
+                @endif
+                @if($detailRows !== [])
+                    <div class="cabinet-sr-pd-foot">
+                        <button type="button" class="cabinet-sr-pd-open" data-pd-open="">
+                            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 15l4-5 3 3 6-8"/><path d="M12 5h4v4"/></svg>
+                            {{ __('Position movement by query') }}
+                        </button>
+                    </div>
                 @endif
                 @if(!empty($comments['positions']))
                     <p class="cabinet-sr-comment mt-2">{{ $comments['positions'] }}</p>
@@ -1473,10 +1554,11 @@
                     </div>
                 @endif
                 @if(!empty($direct['landings']) && $metricOn('direct', 'landings'))
-                    <h3 class="h6 mt-3">{{ __('Top landing pages from ads') }}</h3>
+                    <h3 class="h6 mt-3 mb-1">{{ __('Landing pages from ads') }}</h3>
+                    <p class="small text-secondary mb-2">{{ __('Landing pages from ads hint') }}</p>
                     <div class="table-responsive">
                         <table class="cabinet-sr-data-table">
-                            <thead><tr><th>{{ __('URL') }}</th><th>{{ __('Visits') }}</th></tr></thead>
+                            <thead><tr><th>{{ __('Page') }}</th><th>{{ __('Visits') }}</th></tr></thead>
                             <tbody>
                             @foreach($direct['landings'] as $row)
                                 <tr>
@@ -1739,10 +1821,11 @@
                     </div>
                 @endif
                 @if(!empty($gads['landings']) && $metricOn('google_ads', 'landings'))
-                    <h3 class="h6 mt-3">{{ __('Top landing pages from ads') }}</h3>
+                    <h3 class="h6 mt-3 mb-1">{{ __('Landing pages from ads') }}</h3>
+                    <p class="small text-secondary mb-2">{{ __('Landing pages from ads hint') }}</p>
                     <div class="table-responsive">
                         <table class="cabinet-sr-data-table">
-                            <thead><tr><th>{{ __('URL') }}</th><th>{{ __('Visits') }}</th></tr></thead>
+                            <thead><tr><th>{{ __('Page') }}</th><th>{{ __('Visits') }}</th></tr></thead>
                             <tbody>
                             @foreach($gads['landings'] as $row)
                                 <tr><td class="cabinet-sr-url">@include('pages.partials.seo-reports-landing-link', ['value' => $row['name'] ?? null, 'domain' => $reportDomain])</td><td>{{ $fmtNum($row['visits'] ?? 0) }}</td></tr>
@@ -1986,8 +2069,7 @@
                     $workDoneItems = is_array($workDoneSnap['from_checklist'] ?? null) ? $workDoneSnap['from_checklist'] : [];
                 @endphp
                 @if($workDoneItems !== [])
-                    <h3 class="h6">{{ __('From SEO checklist') }}</h3>
-                    <ul class="cabinet-sr-bullets">
+                    <ul class="cabinet-sr-bullets cabinet-sr-plan">
                         @foreach($workDoneItems as $item)
                             <li>{{ $item['title'] ?? '—' }}</li>
                         @endforeach
@@ -2015,8 +2097,7 @@
                     $workPlanItems = is_array($workPlanSnap['from_checklist'] ?? null) ? $workPlanSnap['from_checklist'] : [];
                 @endphp
                 @if($workPlanItems !== [])
-                    <h3 class="h6">{{ __('From SEO checklist') }}</h3>
-                    <ul class="cabinet-sr-bullets">
+                    <ul class="cabinet-sr-bullets cabinet-sr-plan">
                         @foreach($workPlanItems as $item)
                             <li>{{ $item['title'] ?? '—' }}</li>
                         @endforeach
@@ -2261,15 +2342,22 @@
                     <p class="small mt-2 mb-0"><a href="{{ $rel['open_url'] }}">{{ __('Open source project') }}</a></p>
                 @endif
             @elseif($key === 'titlo_uptime' && !empty($snapshot['titlo_uptime']))
-                @php $u = $snapshot['titlo_uptime']; @endphp
+                @php
+                    $u = $snapshot['titlo_uptime'];
+                    $paidUntil = $u['domain_paid_until'] ?? null;
+                    $daysLeft = $u['domain_days_left'] ?? null;
+                @endphp
                 <div class="cabinet-sr-kpi-grid">
-                    <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Uptime') }}</div><div class="cabinet-sr-kpi__value">{{ ($u['uptime_percent'] ?? null) !== null ? $fmtNum($u['uptime_percent'], 2) . '%' : '—' }}</div></div>
-                    <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Incidents') }}</div><div class="cabinet-sr-kpi__value">{{ !empty($u['broken']) ? __('Yes') : __('No') }}</div></div>
-                    <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Domain days left') }}</div><div class="cabinet-sr-kpi__value">{{ ($u['domain_days_left'] ?? null) !== null ? number_format((int) $u['domain_days_left'], 0, '', ' ') : '—' }}</div></div>
+                    <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Uptime') }}</div><div class="cabinet-sr-kpi__value">{{ ($u['uptime_percent'] ?? null) !== null ? $fmtNum($u['uptime_percent'], 1) . '%' : '—' }}</div></div>
+                    <div class="cabinet-sr-kpi">
+                        <div class="cabinet-sr-kpi__label">{{ __('Domain paid until') }}</div>
+                        <div class="cabinet-sr-kpi__value">{{ $paidUntil ? \Carbon\Carbon::parse($paidUntil)->format('d.m.Y') : '—' }}</div>
+                        @if($daysLeft !== null)
+                            <div class="cabinet-sr-kpi__delta">{{ __('in days', ['days' => $fmtNum((int) $daysLeft)]) }}</div>
+                        @endif
+                    </div>
                 </div>
-                @if(!empty($u['domain_registration']))
-                    <p class="small text-secondary mt-2 mb-0" style="white-space: pre-line">{{ $u['domain_registration'] }}</p>
-                @endif
+                <p class="cabinet-sr-comment mt-2">{{ __('Uptime below 92 hint') }}</p>
                 @if(!empty($u['open_url']) && !$isPublic)
                     <p class="small mt-2 mb-0"><a href="{{ $u['open_url'] }}">{{ __('Open source project') }}</a></p>
                 @endif
@@ -2310,3 +2398,9 @@
     @endforeach
     </div>
 </div>
+@if(!empty($positions['detail']['rows']))
+    @include('pages.partials.seo-reports-positions-dialog', [
+        'detail' => $positions['detail'],
+        'reportDomain' => $reportDomain,
+    ])
+@endif

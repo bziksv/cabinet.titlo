@@ -385,16 +385,19 @@ class SeoReportTitloModulesCollector
         }
 
         $daysLeft = null;
+        $paidUntil = null;
         $registrationSummary = null;
         if ($domainInfo) {
             try {
                 $daysLeft = DomainInformationDisplay::daysUntilExpiry($domainInfo);
+                $paidUntil = DomainInformationDisplay::expiryDate($domainInfo);
                 $registrationSummary = DomainInformationDisplay::registrationBlock($domainInfo);
                 if ($registrationSummary === '—' || trim((string) $registrationSummary) === '') {
                     $registrationSummary = null;
                 }
             } catch (Throwable $e) {
                 $daysLeft = null;
+                $paidUntil = null;
                 $registrationSummary = null;
             }
         }
@@ -409,6 +412,7 @@ class SeoReportTitloModulesCollector
                 'broken' => !empty($monitor->broken),
                 'last_check' => $monitor->last_check ? (string) $monitor->last_check : null,
                 'domain_days_left' => $daysLeft,
+                'domain_paid_until' => $paidUntil,
                 'domain_registration' => $registrationSummary,
                 'open_url' => route('site.monitoring'),
             ],

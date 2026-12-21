@@ -3,6 +3,7 @@
 namespace App\Services\SeoReports;
 
 use App\MonitoringProject;
+use App\SeoReports\SeoReportTop10Billing;
 use App\Support\MonitoringProjectPublicStats;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,11 @@ class SeoReportPositionsCollector
         $risk = $this->riskFromPhrases($phrases);
         $groups = $this->groupsSummary((int) $monitoring->id);
         $competitors = $this->competitorsSummary($monitoring);
+        $detail = $this->dailyDetail(
+            $monitoring,
+            $periodFrom ? $periodFrom->format('Y-m-d') : null,
+            $periodTo ? $periodTo->format('Y-m-d') : null
+        );
 
         return [
             'ok' => true,
@@ -68,6 +74,8 @@ class SeoReportPositionsCollector
                 'risk' => $risk,
                 'groups' => $groups,
                 'competitors' => $competitors,
+                'detail' => $detail,
+                'billing' => is_array($detail) ? ($detail['billing'] ?? null) : null,
                 'data_as_of' => Carbon::now()->toIso8601String(),
                 'note' => !empty($dynamics['date_from']) && !empty($dynamics['date_to'])
                     ? __('Positions compared between :from and :to', [
@@ -214,7 +222,7 @@ class SeoReportPositionsCollector
     private function topBaskets(array $summary): array
     {
         $out = [];
-        foreach (['top1' => 'TOP-1', 'top3' => 'TOP-3', 'top5' => 'TOP-5', 'top10' => 'TOP-10', 'top30' => 'TOP-30', 'top100' => 'TOP-100'] as $key => $label) {
+        foreach (['top1' => 'ТОП-1', 'top3' => 'ТОП-3', 'top5' => 'ТОП-5', 'top10' => 'ТОП-10', 'top30' => 'ТОП-30', 'top100' => 'ТОП-100'] as $key => $label) {
             if (!isset($summary[$key]) || $summary[$key] === '' || $summary[$key] === null) {
                 continue;
             }
@@ -703,5 +711,281 @@ class SeoReportPositionsCollector
         }
 
         return $out;
+    }
+
+    /**
+     * Позиции по дням для окна детализации и оплаты за ТОП-10.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function dailyDetail(MonitoringProject $monitoring, ?string $from, ?string $to): ?array
+    {
+        try {
+            $engine = $this->pickDetailEngine((int) $monitoring->id, $from, $to);
+            if ($engine === null) {
+                return null;
+            }
+
+            $daysQuery = DB::table('monitoring_positions as mp')
+                ->join('monitoring_keywords as mk', 'mk.id', '=', 'mp.monitoring_keyword_id')
+                ->where('mk.monitoring_project_id', (int) $monitoring->id)
+                ->where('mp.monitoring_searchengine_id', (int) $engine['id'])
+                ->selectRaw('DATE(mp.created_at) as d')
+                ->groupBy(DB::raw('DATE(mp.created_at)'))
+                ->orderBy('d');
+            if ($from) {
+                $daysQuery->whereDate('mp.created_at', '>=', $from);
+            }
+            if ($to) {
+                $daysQuery->whereDate('mp.created_at', '<=', $to);
+            }
+            $days = array_values(array_filter(array_map('strval', $daysQuery->pluck('d')->all())));
+            if ($days === []) {
+                return null;
+            }
+
+            $latestIds = DB::table('monitoring_positions as mp')
+                ->join('monitoring_keywords as mk', 'mk.id', '=', 'mp.monitoring_keyword_id')
+                ->where('mk.monitoring_project_id', (int) $monitoring->id)
+                ->where('mp.monitoring_searchengine_id', (int) $engine['id'])
+                ->whereIn(DB::raw('DATE(mp.created_at)'), $days)
+                ->selectRaw('mp.monitoring_keyword_id, DATE(mp.created_at) as d, MAX(mp.id) as id')
+                ->groupBy('mp.monitoring_keyword_id', DB::raw('DATE(mp.created_at)'));
+
+            $points = DB::query()
+                ->fromSub($latestIds, 'x')
+                ->join('monitoring_positions as p', 'p.id', '=', 'x.id')
+                ->get(['x.monitoring_keyword_id', 'x.d', 'p.position', 'p.url']);
+
+            $byKeyword = [];
+            foreach ($points as $point) {
+                $kid = (int) $point->monitoring_keyword_id;
+                $day = (string) $point->d;
+                $pos = (int) $point->position;
+                $byKeyword[$kid][$day] = [
+                    'pos' => ($pos > 0 && $pos <= 100) ? $pos : null,
+                    'url' => $point->url ? (string) $point->url : null,
+                ];
+            }
+
+            $keywords = DB::table('monitoring_keywords as mk')
+                ->leftJoin('monitoring_groups as g', 'g.id', '=', 'mk.monitoring_group_id')
+                ->where('mk.monitoring_project_id', (int) $monitoring->id)
+                ->orderBy('mk.id')
+                ->get(['mk.id', 'mk.query', 'mk.page', 'g.name as group_name']);
+
+            $prices = DB::table('monitoring_keyword_prices')
+                ->where('monitoring_searchengine_id', (int) $engine['id'])
+                ->whereIn('monitoring_keyword_id', $keywords->pluck('id')->all() ?: [0])
+                ->get()
+                ->keyBy('monitoring_keyword_id');
+
+            $rows = [];
+            $series = [];
+            foreach ($days as $day) {
+                $series[$day] = ['top10' => 0, 'words' => 0];
+            }
+            $lastCounts = ['words' => 0, 'top3' => 0, 'top10' => 0, 'top30' => 0, 'top100' => 0];
+            $lastDay = $days[count($days) - 1];
+
+            foreach ($keywords as $keyword) {
+                $kid = (int) $keyword->id;
+                if (empty($byKeyword[$kid])) {
+                    continue;
+                }
+                $pos = [];
+                $page = $keyword->page ? (string) $keyword->page : null;
+                foreach ($days as $day) {
+                    $cell = $byKeyword[$kid][$day] ?? null;
+                    $value = is_array($cell) ? $cell['pos'] : null;
+                    $pos[] = $value;
+                    if ($value !== null) {
+                        $series[$day]['words']++;
+                        if ($value <= 10) {
+                            $series[$day]['top10']++;
+                        }
+                    }
+                    if ($day === $lastDay && $value !== null) {
+                        $lastCounts['words']++;
+                        if ($value <= 3) {
+                            $lastCounts['top3']++;
+                        }
+                        if ($value <= 10) {
+                            $lastCounts['top10']++;
+                        }
+                        if ($value <= 30) {
+                            $lastCounts['top30']++;
+                        }
+                        if ($value <= 100) {
+                            $lastCounts['top100']++;
+                        }
+                    }
+                    if (is_array($cell) && !empty($cell['url'])) {
+                        $page = $cell['url'];
+                    }
+                }
+                $rate = SeoReportTop10Billing::rateForTop10($prices->get($kid));
+                $rows[] = [
+                    'q' => (string) $keyword->query,
+                    'g' => trim((string) ($keyword->group_name ?? '')) !== ''
+                        ? (string) $keyword->group_name
+                        : 'Без группы',
+                    'page' => $page,
+                    'rate' => $rate,
+                    'pos' => $pos,
+                ];
+            }
+
+            if ($rows === []) {
+                return null;
+            }
+
+            $budget = (float) ($monitoring->budget ?? 0);
+            $hasRates = false;
+            foreach ($rows as $row) {
+                if ((float) $row['rate'] > 0) {
+                    $hasRates = true;
+                    break;
+                }
+            }
+
+            $billing = null;
+            if ($budget > 0 && $hasRates) {
+                $accrued = SeoReportTop10Billing::accrue($rows, $days, $budget);
+                foreach ($rows as $i => $row) {
+                    $rows[$i]['days10'] = $accrued['rows'][$i]['days10'];
+                    $rows[$i]['paid'] = $accrued['rows'][$i]['paid'];
+                }
+                $dayCount = max(1, count($days));
+                $nowPay = 0.0;
+                foreach ($rows as $row) {
+                    $cur = $this->lastKnownPosition($row['pos']);
+                    if ($cur !== null && $cur <= 10) {
+                        $nowPay += (float) $row['rate'];
+                    }
+                }
+                $top10Sum = 0;
+                $seriesOut = [];
+                foreach ($series as $day => $point) {
+                    $top10Sum += (int) $point['top10'];
+                    $seriesOut[] = [
+                        'date' => $day,
+                        'top10' => (int) $point['top10'],
+                        'words' => (int) $point['words'],
+                    ];
+                }
+                $billing = [
+                    'budget' => round($budget, 2),
+                    'paid' => $accrued['paid'],
+                    'days10' => $accrued['days10'],
+                    'capped' => $accrued['capped'],
+                    'avg_day' => round($accrued['paid'] / $dayCount, 2),
+                    'now_pay' => round($nowPay, 2),
+                    'top10_now' => (int) $lastCounts['top10'],
+                    'words' => (int) $lastCounts['words'],
+                    'top10_avg' => round($top10Sum / $dayCount, 1),
+                    'engine' => $engine['engine'],
+                    'region' => $engine['region'],
+                    'period_from' => $days[0],
+                    'period_to' => $lastDay,
+                ];
+            } else {
+                foreach ($rows as $i => $row) {
+                    $days10 = 0;
+                    foreach ($row['pos'] as $value) {
+                        if ($value !== null && $value >= 1 && $value <= 10) {
+                            $days10++;
+                        }
+                    }
+                    $rows[$i]['days10'] = $days10;
+                    $rows[$i]['paid'] = null;
+                }
+                $seriesOut = [];
+                foreach ($series as $day => $point) {
+                    $seriesOut[] = [
+                        'date' => $day,
+                        'top10' => (int) $point['top10'],
+                        'words' => (int) $point['words'],
+                    ];
+                }
+            }
+
+            return [
+                'engine' => $engine['engine'],
+                'region' => $engine['region'],
+                'days' => $days,
+                'rows' => $rows,
+                'summary' => $lastCounts,
+                'series' => $seriesOut,
+                'has_rates' => $hasRates && $budget > 0,
+                'billing' => $billing,
+            ];
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * @param list<int|null> $positions
+     */
+    private function lastKnownPosition(array $positions): ?int
+    {
+        for ($i = count($positions) - 1; $i >= 0; $i--) {
+            if ($positions[$i] !== null) {
+                return (int) $positions[$i];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{id:int,engine:string,region:?string}|null
+     */
+    private function pickDetailEngine(int $projectId, ?string $from, ?string $to): ?array
+    {
+        try {
+            $engines = DB::table('monitoring_searchengines as se')
+                ->leftJoin('locations as loc', 'loc.lr', '=', 'se.lr')
+                ->where('se.monitoring_project_id', $projectId)
+                ->orderBy('se.id')
+                ->get(['se.id', 'se.engine', 'se.lr', 'loc.name as region_name']);
+        } catch (Throwable $e) {
+            $engines = DB::table('monitoring_searchengines')
+                ->where('monitoring_project_id', $projectId)
+                ->orderBy('id')
+                ->get(['id', 'engine', 'lr']);
+        }
+
+        $best = null;
+        $bestCount = -1;
+        foreach ($engines as $se) {
+            $q = DB::table('monitoring_positions as mp')
+                ->join('monitoring_keywords as mk', 'mk.id', '=', 'mp.monitoring_keyword_id')
+                ->where('mk.monitoring_project_id', $projectId)
+                ->where('mp.monitoring_searchengine_id', (int) $se->id);
+            if ($from) {
+                $q->whereDate('mp.created_at', '>=', $from);
+            }
+            if ($to) {
+                $q->whereDate('mp.created_at', '<=', $to);
+            }
+            $count = (int) $q->count();
+            $isYandex = strtolower((string) $se->engine) === 'yandex';
+            $bestIsYandex = $best !== null && strtolower((string) $best['engine']) === 'yandex';
+            if ($count < 1) {
+                continue;
+            }
+            if ($best === null || ($isYandex && !$bestIsYandex) || ($isYandex === $bestIsYandex && $count > $bestCount)) {
+                $bestCount = $count;
+                $best = [
+                    'id' => (int) $se->id,
+                    'engine' => (string) $se->engine,
+                    'region' => isset($se->region_name) ? (string) $se->region_name : (isset($se->lr) ? (string) $se->lr : null),
+                ];
+            }
+        }
+
+        return $best;
     }
 }

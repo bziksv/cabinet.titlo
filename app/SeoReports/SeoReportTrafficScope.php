@@ -179,12 +179,12 @@ final class SeoReportTrafficScope
             : self::normalize($scope);
 
         if ($norm['mode'] === self::MODE_ALL) {
-            return null;
+            return self::withoutDirectFilter();
         }
 
         $ids = $norm['channels'];
         if ($ids === [] || $ids === self::allIds()) {
-            return null;
+            return self::withoutDirectFilter();
         }
         if (count($ids) === 1) {
             return "ym:s:lastTrafficSource=='" . $ids[0] . "'";
@@ -203,7 +203,7 @@ final class SeoReportTrafficScope
     public static function label(array $scope): string
     {
         if ($scope['mode'] === self::MODE_ALL) {
-            return __('Traffic mode all sources');
+            return __('Traffic mode all sources without direct');
         }
         if ($scope['mode'] === self::MODE_SEARCH) {
             return __('Traffic mode search only');
@@ -218,11 +218,39 @@ final class SeoReportTrafficScope
         return $labels !== [] ? implode(', ', $labels) : __('Traffic mode custom');
     }
 
+    public static function withoutDirectFilter(): string
+    {
+        return "ym:s:lastTrafficSource!='direct'";
+    }
+
+    /**
+     * Прямые заходы не входят в KPI, если режим «все источники»
+     * или в своём наборе канала direct нет.
+     *
+     * @param array{mode?:string,channels?:list<string>}|array<string,mixed> $scope
+     */
+    public static function excludesDirect(array $scope): bool
+    {
+        $norm = isset($scope['channels'])
+            ? self::normalize(['traffic_channels' => $scope['channels'], 'traffic_mode' => $scope['mode'] ?? null])
+            : self::normalize($scope);
+
+        if ($norm['mode'] === self::MODE_ALL || $norm['mode'] === self::MODE_SEARCH) {
+            return true;
+        }
+
+        return !in_array('direct', $norm['channels'], true);
+    }
+
     public static function hasDistorting(array $scope): bool
     {
         $norm = isset($scope['channels']) ? $scope : self::normalize($scope);
         $channels = $norm['channels'] ?? self::allIds();
+        $skipDirect = self::excludesDirect($norm);
         foreach (self::channels() as $ch) {
+            if ($skipDirect && ($ch['id'] ?? '') === 'direct') {
+                continue;
+            }
             if (!empty($ch['distorts']) && in_array($ch['id'], $channels, true)) {
                 return true;
             }

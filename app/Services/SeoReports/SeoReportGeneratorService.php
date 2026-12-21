@@ -360,6 +360,19 @@ class SeoReportGeneratorService
                 ];
             }
 
+            if (!empty($toggles['billing'])) {
+                $billing = is_array($snapshot['positions']['billing'] ?? null)
+                    ? $snapshot['positions']['billing']
+                    : null;
+                $sectionStates['billing'] = [
+                    'enabled' => true,
+                    'source_status' => $billing
+                        ? SeoReportSectionRegistry::SOURCE_STATUS_OK
+                        : SeoReportSectionRegistry::SOURCE_STATUS_EMPTY,
+                    'message' => $billing ? null : __('TOP-10 payment is not configured'),
+                ];
+            }
+
             if ($sourcesTried > 0 && $sourcesOk === $sourcesTried) {
                 $snapshot['quality'] = 'full';
             } elseif ($sourcesOk > 0) {
@@ -679,7 +692,7 @@ class SeoReportGeneratorService
         ) ?: [];
 
         // Channel monthly dynamics (last 6 months) — best-effort
-        $channelMonths = $this->channelMonths($userId, $counterId, $date2);
+        $channelMonths = $this->channelMonths($userId, $counterId, $date2, $filter);
 
         // Landing compare deltas + URL normalize
         $landings = $this->normalizeLandingRows($this->attachVisitDeltas(
@@ -710,6 +723,7 @@ class SeoReportGeneratorService
                 'counter_id' => $counterId,
                 'mode' => $trafficScope['mode'] ?? 'all',
                 'channels_scope' => $trafficScope['channels'] ?? [],
+                'exclude_direct' => \App\SeoReports\SeoReportTrafficScope::excludesDirect($trafficScope),
                 'scope_label' => \App\SeoReports\SeoReportTrafficScope::label($trafficScope),
                 'kpis' => $kpis,
                 'series_users' => $series ?: [],
@@ -1639,7 +1653,7 @@ class SeoReportGeneratorService
     /**
      * @return list<array{month:string,channels:list<array{name:string,visits:float}>}>
      */
-    private function channelMonths(int $userId, int $counterId, string $dateTo): array
+    private function channelMonths(int $userId, int $counterId, string $dateTo, ?string $filter = null): array
     {
         $out = [];
         try {
@@ -1656,7 +1670,8 @@ class SeoReportGeneratorService
                     $from->format('Y-m-d'),
                     $to->format('Y-m-d'),
                     'ym:s:lastTrafficSource',
-                    8
+                    8,
+                    $filter
                 );
                 $out[] = [
                     'month' => $from->format('Y-m'),
@@ -1721,6 +1736,9 @@ class SeoReportGeneratorService
         $traffic = is_array($snapshot['traffic'] ?? null) ? $snapshot['traffic'] : null;
         if ($traffic) {
             foreach (['visits' => __('Visits'), 'users' => __('Users'), 'bounce_rate' => __('Bounce rate')] as $key => $label) {
+                if ($key === 'visits' && !empty($traffic['exclude_direct'])) {
+                    $label = __('Visits without direct');
+                }
                 $kpi = $traffic['kpis'][$key] ?? null;
                 if (!is_array($kpi) || $kpi['value'] === null) {
                     continue;
@@ -1736,13 +1754,17 @@ class SeoReportGeneratorService
                         $deltaClass = $delta < 0 ? 'is-up' : ($delta > 0 ? 'is-down' : '');
                     }
                 }
+                $deltaText = $delta !== null
+                    ? (($delta > 0 ? '+' : '') . number_format((float) $delta, 1, ',', ' ') . '%')
+                    : null;
+                if ($key === 'bounce_rate' && !empty($traffic['exclude_direct']) && $deltaText === null) {
+                    $deltaText = __('Without direct visits');
+                }
                 $cards[] = [
                     'key' => $key,
                     'label' => $label,
                     'value' => $value,
-                    'delta' => $delta !== null
-                        ? (($delta > 0 ? '+' : '') . number_format((float) $delta, 1, ',', ' ') . '%')
-                        : null,
+                    'delta' => $deltaText,
                     'delta_class' => $deltaClass,
                 ];
             }
@@ -1750,33 +1772,36 @@ class SeoReportGeneratorService
 
         $positions = is_array($snapshot['positions'] ?? null) ? $snapshot['positions'] : null;
         if ($positions) {
-            $top10 = $positions['summary']['top10'] ?? null;
+            $detailSummary = is_array($positions['detail']['summary'] ?? null)
+                ? $positions['detail']['summary']
+                : null;
+            $top10 = $detailSummary['top10'] ?? ($positions['summary']['top10'] ?? null);
+            $words = $detailSummary['words'] ?? ($positions['summary']['words'] ?? null);
             if ($top10 !== null && $top10 !== '') {
+                $top10n = (int) $top10;
+                $wordsn = (int) $words;
                 $cards[] = [
                     'key' => 'top10',
-                    'label' => 'TOP-10',
-                    'value' => (string) $top10,
-                    'delta' => isset($positions['summary']['diff_top10'])
-                        ? (string) $positions['summary']['diff_top10']
-                        : null,
+                    'label' => 'ТОП-10',
+                    'value' => $wordsn > 0
+                        ? (number_format($top10n, 0, ',', ' ') . ' из ' . number_format($wordsn, 0, ',', ' '))
+                        : number_format($top10n, 0, ',', ' '),
+                    'delta' => $wordsn > 0
+                        ? (number_format(100 * $top10n / $wordsn, 1, ',', ' ') . '% запросов в ТОП-10')
+                        : (isset($positions['summary']['diff_top10'])
+                            ? (string) $positions['summary']['diff_top10']
+                            : null),
                     'delta_class' => '',
                 ];
             }
-            $dyn = $positions['dynamics'] ?? [];
-            if (!empty($dyn['pairs'])) {
+            $billing = is_array($positions['billing'] ?? null) ? $positions['billing'] : null;
+            if ($billing && isset($billing['paid'])) {
                 $cards[] = [
-                    'key' => 'pos_up',
-                    'label' => __('Improved'),
-                    'value' => (string) ((int) ($dyn['improved'] ?? 0)),
-                    'delta' => null,
-                    'delta_class' => 'is-up',
-                ];
-                $cards[] = [
-                    'key' => 'pos_down',
-                    'label' => __('Worsened'),
-                    'value' => (string) ((int) ($dyn['worsened'] ?? 0)),
-                    'delta' => null,
-                    'delta_class' => 'is-down',
+                    'key' => 'billing',
+                    'label' => __('TOP-10 payment due'),
+                    'value' => number_format((float) $billing['paid'], 0, ',', ' ') . ' ₽',
+                    'delta' => !empty($billing['capped']) ? __('Month limit reached') : null,
+                    'delta_class' => '',
                 ];
             }
         }

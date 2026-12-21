@@ -34,6 +34,30 @@ class DomainInformationDisplay
         return null;
     }
 
+    public static function expiryDate(DomainInformation $project): ?string
+    {
+        $block = self::registrationBlock($project);
+        if ($block === '—' || trim($block) === '') {
+            return null;
+        }
+        if (preg_match('/(?:истекает|expires|expiry)[^\d]{0,24}(\d{4}-\d{2}-\d{2})/iu', $block, $dateMatch)) {
+            return $dateMatch[1];
+        }
+        if (preg_match('/(?:истекает|expires|expiry)[^\d]{0,24}(\d{2})\.(\d{2})\.(\d{4})/iu', $block, $dateMatch)) {
+            return $dateMatch[3] . '-' . $dateMatch[2] . '-' . $dateMatch[1];
+        }
+        if (preg_match_all('/(\d{4}-\d{2}-\d{2})/', $block, $all) && !empty($all[1])) {
+            return $all[1][count($all[1]) - 1];
+        }
+        if (preg_match_all('/(\d{2})\.(\d{2})\.(\d{4})/', $block, $all) && !empty($all[0])) {
+            $i = count($all[0]) - 1;
+
+            return $all[3][$i] . '-' . $all[2][$i] . '-' . $all[1][$i];
+        }
+
+        return null;
+    }
+
     public static function dnsBlock(DomainInformation $project): string
     {
         if ($project->dns !== null && trim((string) $project->dns) !== '') {

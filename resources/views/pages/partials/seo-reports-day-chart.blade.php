@@ -16,10 +16,11 @@
     $title = (string) ($title ?? '');
     $color = (string) ($color ?? '');
     $unitLabel = (string) ($unitLabel ?? '');
+    $statsMode = (string) ($statsMode ?? 'volume');
     $chartId = 'sr-day-chart-' . substr(md5($title . implode(',', $labels) . implode(',', $values)), 0, 10);
 @endphp
 @if($labels !== [])
-    <div class="cabinet-sr-day-chart" data-sr-day-chart>
+    <div class="cabinet-sr-day-chart mt-3" data-sr-day-chart>
         @if($title !== '')
             <div class="cabinet-sr-day-chart__head">
                 <h3 class="cabinet-sr-day-chart__title">{{ $title }}</h3>
@@ -31,12 +32,22 @@
                     $peakDate = $peakIdx !== false ? ($labels[$peakIdx] ?? '') : '';
                 @endphp
                 <div class="cabinet-sr-day-chart__stats">
-                    <span>{{ __('Total') }}: <b>{{ number_format($sum, 0, ',', ' ') }}</b></span>
-                    <span>{{ __('Average') }}: <b>{{ number_format($avg, 1, ',', ' ') }}</b></span>
-                    @if($peakDate !== '')
-                        <span>{{ __('Peak') }}: <b>{{ number_format($peak, 0, ',', ' ') }}</b>
-                            <em>{{ \Carbon\Carbon::parse($peakDate)->format('d.m') }}</em>
-                        </span>
+                    @if($statsMode === 'top10')
+                        <span>{{ __('Now') }}: <b>{{ number_format((int) ($nowTop10 ?? 0), 0, ',', ' ') }} из {{ number_format((int) ($nowWords ?? 0), 0, ',', ' ') }}</b></span>
+                        <span>{{ __('Average') }}: <b>{{ number_format($avg, 0, ',', ' ') }}</b></span>
+                        @if($peakDate !== '')
+                            <span>{{ __('Best day') }}: <b>{{ number_format($peak, 0, ',', ' ') }}</b>
+                                <em>{{ \Carbon\Carbon::parse($peakDate)->format('d.m') }}</em>
+                            </span>
+                        @endif
+                    @else
+                        <span>{{ __('Total') }}: <b>{{ number_format($sum, 0, ',', ' ') }}</b></span>
+                        <span>{{ __('Average') }}: <b>{{ number_format($avg, 1, ',', ' ') }}</b></span>
+                        @if($peakDate !== '')
+                            <span>{{ __('Peak') }}: <b>{{ number_format($peak, 0, ',', ' ') }}</b>
+                                <em>{{ \Carbon\Carbon::parse($peakDate)->format('d.m') }}</em>
+                            </span>
+                        @endif
                     @endif
                 </div>
             </div>

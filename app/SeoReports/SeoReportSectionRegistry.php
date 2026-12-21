@@ -50,6 +50,16 @@ class SeoReportSectionRegistry
                 'default' => true,
                 'mvp' => true,
             ],
+            'billing' => [
+                'title' => 'Оплата за ТОП-10',
+                'hint' => 'Начисление за дни в ТОП-10 Яндекса: ставка запроса и лимит месяца.',
+                'origin' => 'Мониторинг позиций Titlo',
+                'origin_kind' => 'titlo',
+                'group' => 'seo',
+                'source' => 'monitoring',
+                'default' => true,
+                'mvp' => true,
+            ],
             'kpi_goals' => [
                 'title' => 'Цели и KPI',
                 'hint' => 'Светофор по целям: визиты, TOP-10, конверсии, выручка — факт vs план.',
@@ -91,7 +101,7 @@ class SeoReportSectionRegistry
                 'mvp' => true,
             ],
             'work_plan' => [
-                'title' => 'План работ',
+                'title' => 'План на месяц',
                 'hint' => 'Ближайшие задачи из SEO-чеклиста + план менеджера на следующий период.',
                 'origin' => 'SEO-чеклист Titlo + текст менеджера',
                 'origin_kind' => 'manual',
@@ -111,7 +121,7 @@ class SeoReportSectionRegistry
                 'mvp' => false,
             ],
             'webmaster' => [
-                'title' => 'Яндекс.Вебмастер',
+                'title' => 'Яндекс Вебмастер',
                 'hint' => 'Данные Вебмастера по запросам и страницам через API.',
                 'origin' => 'Яндекс.Вебмастер · API',
                 'origin_kind' => 'api',
@@ -131,7 +141,7 @@ class SeoReportSectionRegistry
                 'mvp' => true,
             ],
             'direct' => [
-                'title' => 'Яндекс.Директ',
+                'title' => 'Яндекс Директ',
                 'hint' => 'Рекламный трафик Директа: визиты, отказы, посадочные и заметки по кампаниям.',
                 'origin' => 'Яндекс.Директ · API',
                 'origin_kind' => 'api',
@@ -171,7 +181,7 @@ class SeoReportSectionRegistry
                 'mvp' => false,
             ],
             'ecommerce' => [
-                'title' => 'Электронная коммерция',
+                'title' => 'Продажи и выручка',
                 'hint' => 'Покупки и выручка из электронной коммерции Яндекс.Метрики — для интернет-магазинов.',
                 'origin' => 'Яндекс.Метрика · API',
                 'origin_kind' => 'api',
@@ -337,7 +347,44 @@ class SeoReportSectionRegistry
      */
     public static function defaultOrder(): array
     {
-        return array_keys(self::all());
+        $preferred = [
+            'cover',
+            'summary',
+            'billing',
+            'kpi_goals',
+            'positions',
+            'traffic',
+            'conversions',
+            'ecommerce',
+            'calls',
+            'direct',
+            'google_ads',
+            'vk_ads',
+            'vk_smm',
+            'webmaster',
+            'gsc',
+            'work_done',
+            'work_plan',
+            'titlo_audit',
+            'titlo_checklist',
+            'titlo_relevance',
+            'titlo_uptime',
+            'insights',
+        ];
+        $all = array_keys(self::all());
+        $out = [];
+        foreach ($preferred as $key) {
+            if (in_array($key, $all, true)) {
+                $out[] = $key;
+            }
+        }
+        foreach ($all as $key) {
+            if (!in_array($key, $out, true)) {
+                $out[] = $key;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -352,6 +399,21 @@ class SeoReportSectionRegistry
             return $default;
         }
         $stored = array_values(array_filter(array_map('strval', $stored)));
+        $legacyDefault = [
+            'cover', 'summary', 'kpi_goals', 'traffic', 'positions', 'work_done', 'work_plan',
+            'gsc', 'webmaster', 'conversions', 'direct', 'google_ads', 'vk_ads', 'vk_smm',
+            'ecommerce', 'calls', 'titlo_audit', 'titlo_checklist', 'titlo_relevance',
+            'titlo_uptime', 'insights',
+        ];
+        $knownStored = [];
+        foreach ($stored as $key) {
+            if (in_array($key, $default, true) && !in_array($key, $knownStored, true) && $key !== 'billing') {
+                $knownStored[] = $key;
+            }
+        }
+        if ($knownStored === $legacyDefault) {
+            return $default;
+        }
         $out = [];
         foreach ($stored as $key) {
             if (in_array($key, $default, true) && !in_array($key, $out, true)) {
@@ -359,9 +421,17 @@ class SeoReportSectionRegistry
             }
         }
         foreach ($default as $key) {
-            if (!in_array($key, $out, true)) {
-                $out[] = $key;
+            if (in_array($key, $out, true)) {
+                continue;
             }
+            if ($key === 'billing') {
+                $summaryAt = array_search('summary', $out, true);
+                if ($summaryAt !== false) {
+                    array_splice($out, $summaryAt + 1, 0, ['billing']);
+                    continue;
+                }
+            }
+            $out[] = $key;
         }
 
         return $out;

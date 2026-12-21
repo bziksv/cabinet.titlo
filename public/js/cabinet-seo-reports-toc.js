@@ -86,10 +86,13 @@
         }
 
         function contentHeight(maxH) {
-            var head = toc.querySelector('.cabinet-sr-toc__head');
-            var h = 20;
-            if (head) h += head.offsetHeight || 0;
-            if (linksNav) h += linksNav.scrollHeight || linksNav.offsetHeight || 0;
+            var prevH = toc.style.height;
+            var prevMax = toc.style.maxHeight;
+            toc.style.height = 'auto';
+            toc.style.maxHeight = 'none';
+            var h = Math.ceil(toc.getBoundingClientRect().height) + 2;
+            toc.style.height = prevH;
+            toc.style.maxHeight = prevMax;
             return Math.min(Math.max(h, 120), maxH);
         }
 
