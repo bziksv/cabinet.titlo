@@ -3461,8 +3461,10 @@
 }
 
 .cabinet-sr-url {
-    word-break: break-all;
+    word-break: break-word;
+    overflow-wrap: anywhere;
     max-width: 28rem;
+    min-width: 10rem;
 }
 
 .cabinet-sr-url__link {
@@ -5042,7 +5044,8 @@ dialog.cabinet-sr-pd::backdrop { background: rgba(15, 23, 42, .55); }
 #sr-google_ads .cabinet-sr-data-table,
 #sr-vk_ads .cabinet-sr-data-table,
 #sr-vk_smm .cabinet-sr-data-table,
-#sr-gsc .cabinet-sr-data-table { table-layout: fixed; width: 100%; }
+#sr-gsc .cabinet-sr-data-table,
+#sr-webmaster .cabinet-sr-data-table { table-layout: fixed; width: 100%; }
 #sr-positions .cabinet-sr-data-table th:first-child,
 #sr-positions .cabinet-sr-data-table td:first-child,
 #sr-traffic .cabinet-sr-data-table th:first-child,
@@ -5063,6 +5066,19 @@ dialog.cabinet-sr-pd::backdrop { background: rgba(15, 23, 42, .55); }
 #sr-vk_smm .cabinet-sr-data-table td:first-child,
 #sr-gsc .cabinet-sr-data-table th:first-child,
 #sr-gsc .cabinet-sr-data-table td:first-child { width: 32%; text-align: left; }
+#sr-webmaster .cabinet-sr-data-table--wm-lq th:nth-child(1),
+#sr-webmaster .cabinet-sr-data-table--wm-lq td:nth-child(1) { width: 36%; text-align: left; }
+#sr-webmaster .cabinet-sr-data-table--wm-lq th:nth-child(2),
+#sr-webmaster .cabinet-sr-data-table--wm-lq td:nth-child(2) { width: 48%; text-align: left; }
+#sr-webmaster .cabinet-sr-data-table--wm-lq th:nth-child(3),
+#sr-webmaster .cabinet-sr-data-table--wm-lq td:nth-child(3) { width: 16%; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#sr-webmaster .cabinet-sr-wm-title {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: normal;
+}
+#sr-webmaster .cabinet-sr-data-table:not(.cabinet-sr-data-table--wm-lq) th:first-child,
+#sr-webmaster .cabinet-sr-data-table:not(.cabinet-sr-data-table--wm-lq) td:first-child { width: 42%; text-align: left; min-width: 10rem; }
 #sr-positions .cabinet-sr-data-table th:not(:first-child),
 #sr-positions .cabinet-sr-data-table td:not(:first-child),
 #sr-traffic .cabinet-sr-data-table th:not(:first-child),
@@ -5095,7 +5111,8 @@ dialog.cabinet-sr-pd::backdrop { background: rgba(15, 23, 42, .55); }
     #sr-google_ads .table-responsive,
     #sr-vk_ads .table-responsive,
     #sr-vk_smm .table-responsive,
-    #sr-gsc .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    #sr-gsc .table-responsive,
+    #sr-webmaster .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     #sr-positions .cabinet-sr-data-table,
     #sr-traffic .cabinet-sr-data-table,
     #sr-conversions .cabinet-sr-data-table,
@@ -5105,7 +5122,8 @@ dialog.cabinet-sr-pd::backdrop { background: rgba(15, 23, 42, .55); }
     #sr-google_ads .cabinet-sr-data-table,
     #sr-vk_ads .cabinet-sr-data-table,
     #sr-vk_smm .cabinet-sr-data-table,
-    #sr-gsc .cabinet-sr-data-table { min-width: 640px; }
+    #sr-gsc .cabinet-sr-data-table,
+    #sr-webmaster .cabinet-sr-data-table { min-width: 640px; }
 }
 #sr-positions .cabinet-sr-data-table--engines th:first-child,
 #sr-positions .cabinet-sr-data-table--engines td:first-child { width: 18%; }

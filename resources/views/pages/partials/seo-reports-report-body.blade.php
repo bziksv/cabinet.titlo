@@ -1769,7 +1769,7 @@
                     @if(!empty($fp['low_quality']))
                         <h3 class="h6 mt-3">{{ __('Low-quality / low-value pages') }}</h3>
                         <div class="table-responsive">
-                            <table class="cabinet-sr-data-table">
+                            <table class="cabinet-sr-data-table cabinet-sr-data-table--wm-lq">
                                 <thead>
                                 <tr>
                                     <th>{{ __('URL') }}</th>
@@ -1780,9 +1780,9 @@
                                 <tbody>
                                 @foreach(array_slice($fp['low_quality'], 0, 30) as $row)
                                     <tr>
-                                        <td class="cabinet-sr-url">@include('pages.partials.seo-reports-landing-link', ['value' => $row['url'] ?? null, 'domain' => $reportDomain])</td>
-                                        <td>{{ $row['title'] ?? '—' }}</td>
-                                        <td class="cabinet-sr-table__muted">
+                                        <td class="cabinet-sr-url">@include('pages.partials.seo-reports-landing-link', ['value' => $row['url'] ?? null, 'domain' => $reportDomain, 'preferPath' => true])</td>
+                                        <td class="cabinet-sr-wm-title">{{ $row['title'] ?? '—' }}</td>
+                                        <td class="cabinet-sr-table__muted cabinet-sr-wm-date">
                                             @if(!empty($row['event_date']))
                                                 {{ \Illuminate\Support\Str::limit(str_replace('T', ' ', (string) $row['event_date']), 16, '') }}
                                             @else
