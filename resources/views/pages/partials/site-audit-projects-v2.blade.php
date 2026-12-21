@@ -121,6 +121,19 @@
                 </div>
 
                 <div class="cabinet-sa-site__actions">
+                    @if($canEditSettings)
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary"
+                                data-sa-run-now
+                                data-sa-run-url="{{ route('pages.site-audit.project.run-now', $project->id) }}"
+                                data-sa-run-domain="{{ $project->domain }}"
+                                data-sa-run-speed="{{ $schSpeed }}"
+                                data-sa-run-conc="{{ min($schConc, $maxConc) }}"
+                                data-sa-run-limit="{{ min($schPages, $maxPages) }}">
+                            <i class="bi bi-play-fill" aria-hidden="true"></i> Запустить сейчас
+                        </button>
+                        <span class="small text-danger" data-sa-run-status role="status" aria-live="polite"></span>
+                    @endif
                     @if($last)
                         <a class="btn btn-sm btn-primary" href="{{ route('pages.site-audit.crawl.show', $last->id) }}">Отчёт</a>
                     @endif

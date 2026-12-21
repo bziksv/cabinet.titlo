@@ -650,7 +650,7 @@
                     var section = document.getElementById('sa-history');
                     if (section) section.classList.add('is-loading');
 
-                    fetch(historyFetchUrl(domain, page), {
+                    return fetch(historyFetchUrl(domain, page), {
                         headers: {
                             'Accept': 'text/html',
                             'X-Requested-With': 'XMLHttpRequest'
@@ -679,6 +679,29 @@
                         if (s) s.classList.remove('is-loading');
                     });
                 }
+
+                window.cabinetSaRevealStartedCrawl = function (crawlId, domain) {
+                    var inp = document.getElementById('sa-history-domain');
+                    var filter = inp ? String(inp.value || '').trim().toLowerCase() : '';
+                    var host = String(domain || '').trim().toLowerCase();
+                    var keepFilter = filter !== '' && host !== '' && host.indexOf(filter) !== -1;
+                    var useFilter = keepFilter ? filter : '';
+                    if (inp && !keepFilter) inp.value = '';
+                    var reveal = function () {
+                        historyTable = document.getElementById('sa-history-table');
+                        var row = crawlId && historyTable
+                            ? historyTable.querySelector('[data-crawl-id="' + crawlId + '"]')
+                            : null;
+                        if (row) row.classList.add('table-active');
+                        scrollToHistory();
+                    };
+                    var loading = loadHistoryPartial({ domain: useFilter, page: 1, focusSearch: false });
+                    if (loading && typeof loading.then === 'function') {
+                        loading.then(reveal);
+                    } else {
+                        reveal();
+                    }
+                };
 
                 if (pageRoot) {
                     pageRoot.addEventListener('submit', function (e) {

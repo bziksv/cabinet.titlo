@@ -1646,6 +1646,89 @@ class SiteAuditController extends Controller
             ->with('status', 'Расписание сохранено. Следующий запуск: ' . $when);
     }
 
+    /**
+     * Немедленный запуск проверки сайта с настройками расписания
+     * (скорость, потоки, лимит страниц). Дату следующего автозапуска не сдвигает.
+     */
+    public function runProjectNow(Request $request, int $projectId): JsonResponse
+    {
+        $request->headers->set('Accept', 'application/json');
+        if (DemoCabinet::isCurrentUser()) {
+            return response()->json(['error' => 'demo', 'message' => 'В демо кабинете запуск аудита недоступен'], 403);
+        }
+
+        $user = Auth::user();
+        abort_unless($user, 401);
+
+        $project = SiteAuditProject::query()->where('id', $projectId)->firstOrFail();
+        abort_unless($project->canEditSettingsBy((int) $user->id), 403);
+
+        $owner = $project->user;
+        abort_unless($owner, 404);
+
+        if (is_string($request->input('pages_limit'))) {
+            $request->merge(['pages_limit' => preg_replace('/[\s\x{00a0}\x{202f}]+/u', '', $request->input('pages_limit'))]);
+        }
+        $request->validate([
+            'crawl_speed' => 'nullable|string|in:' . implode(',', array_keys(config('site_audit.speed_presets', ['normal' => []]))),
+            'concurrency' => 'nullable|integer|min:1',
+            'pages_limit' => 'nullable|integer|min:1',
+        ]);
+
+        // Что не передано — берём из сохранённого расписания, затем из настроек проекта.
+        $schedule = SiteAuditSchedule::query()
+            ->where('user_id', $owner->id)
+            ->where('project_id', $project->id)
+            ->first();
+        $saved = $schedule && is_array($schedule->settings_json) ? $schedule->settings_json : [];
+        $projectSettings = is_array($project->settings_json) ? $project->settings_json : [];
+        $pick = function (string $key) use ($request, $saved, $projectSettings) {
+            if ($request->filled($key)) {
+                return $request->input($key);
+            }
+
+            return $saved[$key] ?? ($projectSettings[$key] ?? null);
+        };
+
+        $settings = array_merge($projectSettings, [
+            'pages_only' => false,
+            'seed_urls' => [],
+            'save_html' => 'off',
+            'crawl_speed' => (string) ($pick('crawl_speed') ?: 'normal'),
+            'concurrency' => SiteAuditLimits::resolveConcurrency($owner, $pick('concurrency') ?: 1),
+            'pages_limit' => SiteAuditLimits::resolvePagesLimit($owner, $pick('pages_limit')),
+        ]);
+
+        try {
+            $crawl = (new SiteAuditCrawlStarter())->start($owner, $project->domain, $settings, true);
+        } catch (\Throwable $e) {
+            return response()->json(['error' => 'limit', 'message' => $e->getMessage()], 422);
+        }
+
+        $waiting = $crawl->status === SiteAuditCrawl::STATUS_QUEUED_WAIT;
+        $message = $waiting
+            ? 'Проверка #' . $crawl->id . ' в очереди — прогресс в истории проверок.'
+            : 'Проверка #' . $crawl->id . ' запущена. Прогресс — в истории проверок.';
+        if ($waiting) {
+            $block = SiteAuditGlobalCap::blockingActiveSummary((int) $owner->id, (int) $crawl->id);
+            if ($block) {
+                $message .= ' Сейчас: ' . $block;
+            }
+        }
+
+        return response()->json([
+            'ok' => true,
+            'crawl_id' => $crawl->id,
+            'status' => $crawl->status,
+            'status_label' => $crawl->statusLabelRu(),
+            'pages_fetched' => (int) $crawl->pages_fetched,
+            'pages_total' => (int) $crawl->displayPagesTotal(),
+            'crawl_url' => route('pages.site-audit.crawl.show', $crawl->id),
+            'redirect' => route('pages.site-audit', ['highlight' => $crawl->id]) . '#sa-history',
+            'message' => $message,
+        ]);
+    }
+
     public function createShare(Request $request, int $id): JsonResponse
     {
         if (DemoCabinet::isCurrentUser()) {

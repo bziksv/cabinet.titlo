@@ -337,6 +337,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('site-audit/project/{id}/settings', 'SiteAuditController@saveProjectSettings')->name('pages.site-audit.project.settings')->middleware('permission:Site audit');
     Route::post('site-audit/project/{id}/team', 'SiteAuditController@assignProjectTeam')->name('pages.site-audit.project.team')->middleware('permission:Site audit');
     Route::post('site-audit/project/{id}/schedule', 'SiteAuditController@saveSchedule')->name('pages.site-audit.schedule')->middleware('permission:Site audit');
+    Route::post('site-audit/project/{id}/run-now', 'SiteAuditController@runProjectNow')->name('pages.site-audit.project.run-now')->middleware('permission:Site audit');
     Route::post('site-audit/project/{id}/checklist-link', 'SiteAuditController@saveChecklistLink')->name('pages.site-audit.checklist-link')->middleware('permission:Site audit');
     Route::post('site-audit/project/{id}/checklist-sync', 'SiteAuditController@syncChecklistNow')->name('pages.site-audit.checklist-sync')->middleware('permission:Site audit');
     Route::post('site-audit/checklist-bulk/preview', 'SiteAuditController@checklistBulkPreview')->name('pages.site-audit.checklist-bulk.preview')->middleware('permission:Site audit');

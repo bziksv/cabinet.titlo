@@ -618,9 +618,14 @@
 
 .cabinet-sa-site__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
   margin-left: auto;
+}
+
+.cabinet-sa-site__actions [data-sa-run-status]:empty {
+  display: none;
 }
 
 .cabinet-sa-site__more {
