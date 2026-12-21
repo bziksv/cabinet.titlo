@@ -584,23 +584,6 @@
                             </tbody>
                         </table>
                     </div>
-                    @if(!empty($traffic['channels']))
-                        @php $channelCount = count($traffic['channels']); @endphp
-                        @if($channelCount > 1)
-                            <div class="cabinet-sr-bars mt-2">
-                                @php $maxCh = max(1, max(array_column($traffic['channels'], 'visits') ?: [1])); @endphp
-                                @foreach(array_slice($traffic['channels'], 0, 6) as $row)
-                                    <div class="cabinet-sr-bars__row">
-                                        <span>{{ $metrikaLabel($row['name'] ?? '', $row['id'] ?? null) }}</span>
-                                        <div class="cabinet-sr-bars__track">
-                                            <i style="width: {{ max(4, (int) round(100 * ($row['visits'] ?? 0) / $maxCh)) }}%"></i>
-                                            <b>{{ $fmtNum($row['visits'] ?? 0) }}</b>
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        @endif
-                    @endif
                 @endif
 
                 @if(!empty($traffic['channel_months']) && $metricOn('traffic', 'channel_months'))
@@ -829,15 +812,6 @@
                             @endforeach
                             </tbody>
                         </table>
-                    </div>
-                    <div class="cabinet-sr-bars mt-2">
-                        @php $maxGeo = max(1, max(array_column($traffic['geo'], 'visits') ?: [1])); @endphp
-                        @foreach(array_slice($traffic['geo'], 0, 8) as $row)
-                            <div class="cabinet-sr-bars__row">
-                                <span>{{ $row['name'] }}</span>
-                                <i style="width: {{ max(4, (int) round(100 * ($row['visits'] ?? 0) / $maxGeo)) }}%"></i>
-                            </div>
-                        @endforeach
                     </div>
                 @endif
 
@@ -1264,17 +1238,6 @@
                                     </tbody>
                                 </table>
                             </div>
-                            @if(count($channelRows) > 0)
-                                <div class="cabinet-sr-bars mt-2">
-                                    @php $maxCh = max(1, max(array_column($channelRows, 'reaches') ?: [1])); @endphp
-                                    @foreach(array_slice($channelRows, 0, 6) as $row)
-                                        <div class="cabinet-sr-bars__row">
-                                            <span>{{ $row['name'] ?? '—' }}</span>
-                                            <i style="width: {{ max(4, (int) round(100 * ($row['reaches'] ?? 0) / $maxCh)) }}%"></i>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endif
                         @endif
                     @endforeach
                 @endif
@@ -1397,18 +1360,6 @@
                                 @endforeach
                             </tbody>
                         </table>
-                        </div>
-                        <div class="cabinet-sr-bars mt-2">
-                            @php $maxRev = max(1, max(array_column($ecom['by_source'], 'revenue') ?: [1])); @endphp
-                            @foreach(array_slice($ecom['by_source'], 0, 8) as $row)
-                                <div class="cabinet-sr-bars__row">
-                                    <span>{{ $metrikaLabel($row['name'] ?? '', $row['id'] ?? null) }}</span>
-                                    <div class="cabinet-sr-bars__track">
-                                        <i style="width: {{ max(4, (int) round(100 * ($row['revenue'] ?? 0) / $maxRev)) }}%"></i>
-                                        <b>{{ $fmtNum($row['revenue'] ?? 0, 0) }}</b>
-                                    </div>
-                                </div>
-                            @endforeach
                         </div>
                     @endif
                     @if(!empty($ecom['categories']))
@@ -1636,15 +1587,6 @@
                             @endforeach
                             </tbody>
                         </table>
-                    </div>
-                    <div class="cabinet-sr-bars mt-2">
-                        @php $maxCalls = max(1, max(array_column($calls['by_channel'], 'calls') ?: [1])); @endphp
-                        @foreach(array_slice($calls['by_channel'], 0, 8) as $row)
-                            <div class="cabinet-sr-bars__row">
-                                <span>{{ $row['name'] }}</span>
-                                <i style="width: {{ max(4, (int) round(100 * ($row['calls'] ?? 0) / $maxCalls)) }}%"></i>
-                            </div>
-                        @endforeach
                     </div>
                 @endif
             @elseif(in_array($key, ['gsc', 'webmaster'], true) && is_array($snapshot[$key] ?? null))
