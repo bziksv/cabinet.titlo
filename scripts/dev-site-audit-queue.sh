@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Локальные воркеры очереди site_audit (fetch) + site_audit_aggregate (отдельно).
 # Usage:
-#   ./scripts/dev-site-audit-queue.sh [numprocs=2]
+#   ./scripts/dev-site-audit-queue.sh [fetch=6] [aggregate=2]
 #   ./scripts/dev-site-audit-queue.sh stop
 #
 # Демонизируем через perl setsid — иначе Cursor/IDE shell
@@ -45,7 +45,8 @@ if [[ "${1:-}" == "stop" ]]; then
   exit 0
 fi
 
-NUM="${1:-2}"
+NUM="${1:-6}"
+AGG_NUM="${2:-2}"
 stop_workers
 
 mkdir -p "$PIDDIR"
@@ -80,19 +81,21 @@ for i in $(seq 1 "$NUM"); do
   echo $! >"$PIDFILE"
 done
 
-# Отдельный процесс на агрегацию — иначе Aggregate* снова голодает fetch.
-AGG_LOG="${PIDDIR}/dev-site-audit-agg.log"
-AGG_PIDFILE="${PIDDIR}/dev-site-audit-agg.pid"
-echo "Start aggregate worker → ${AGG_LOG}"
-: >"$AGG_LOG"
-perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV' -- \
-  "$PHP" artisan queue:work database \
-    --queue="${AGG_QUEUES}" \
-    --sleep=1 \
-    --tries=2 \
-    --timeout=3600 \
-    >>"$AGG_LOG" 2>&1 &
-echo $! >"$AGG_PIDFILE"
+# Отдельные процессы на агрегацию — иначе Aggregate* голодает fetch.
+for i in $(seq 1 "$AGG_NUM"); do
+  AGG_LOG="${PIDDIR}/dev-site-audit-agg-${i}.log"
+  AGG_PIDFILE="${PIDDIR}/dev-site-audit-agg-${i}.pid"
+  echo "Start aggregate worker ${i}/${AGG_NUM} → ${AGG_LOG}"
+  : >"$AGG_LOG"
+  perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV' -- \
+    "$PHP" artisan queue:work database \
+      --queue="${AGG_QUEUES}" \
+      --sleep=1 \
+      --tries=2 \
+      --timeout=3600 \
+      >>"$AGG_LOG" 2>&1 &
+  echo $! >"$AGG_PIDFILE"
+done
 
 sleep 1
 alive=0
@@ -103,10 +106,12 @@ for i in $(seq 1 "$NUM"); do
   fi
 done
 agg_alive=0
-agg_pid="$(cat "${AGG_PIDFILE}" 2>/dev/null || true)"
-if [[ -n "${agg_pid}" ]] && kill -0 "$agg_pid" 2>/dev/null; then
-  agg_alive=1
-fi
+for i in $(seq 1 "$AGG_NUM"); do
+  agg_pid="$(cat "${PIDDIR}/dev-site-audit-agg-${i}.pid" 2>/dev/null || true)"
+  if [[ -n "${agg_pid}" ]] && kill -0 "$agg_pid" 2>/dev/null; then
+    agg_alive=$((agg_alive + 1))
+  fi
+done
 
-echo "OK: ${alive}/${NUM} fetch worker(s) on queue=${QUEUES}; aggregate=${agg_alive}/1 on ${AGG_QUEUES}"
+echo "OK: ${alive}/${NUM} fetch worker(s) on queue=${QUEUES}; aggregate=${agg_alive}/${AGG_NUM} on ${AGG_QUEUES}"
 echo "Stop: ./scripts/dev-site-audit-queue.sh stop"

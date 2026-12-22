@@ -118,7 +118,7 @@ return [
         ],
         'cabinet-titlo-site-audit' => [
             'queues' => ['site_audit'],
-            'numprocs_lk' => 3,
+            'numprocs_lk' => 6,
         ],
         'cabinet-titlo-site-audit-aggregate' => [
             'queues' => ['site_audit_aggregate'],
