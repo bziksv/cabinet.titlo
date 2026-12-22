@@ -628,6 +628,9 @@
         @if($auditLead !== '')
             <p class="lead">{{ $auditLead }}</p>
         @endif
+        @if(\App\SeoReports\SeoReportClientCopy::auditTasksInPlan($workPlanItems))
+            <p class="lead">{{ \App\SeoReports\SeoReportClientCopy::auditPlanNote() }}</p>
+        @endif
         @if($auditFinished)
             <p class="meta">Проверка завершена: {{ $auditFinished }}</p>
         @endif

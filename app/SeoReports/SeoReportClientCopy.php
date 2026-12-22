@@ -42,6 +42,28 @@ class SeoReportClientCopy
     }
 
     /**
+     * @param  list<array<string,mixed>>|mixed  $planItems
+     */
+    public static function auditTasksInPlan($planItems): bool
+    {
+        if (!is_array($planItems)) {
+            return false;
+        }
+        foreach ($planItems as $item) {
+            if (is_array($item) && !empty($item['audit'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static function auditPlanNote(): string
+    {
+        return 'По этим ошибкам уже сформировали задачи и поставили их в план работ.';
+    }
+
+    /**
      * @param  array<string,mixed>  $audit
      */
     public static function auditFinishedLabel(array $audit): ?string

@@ -25,14 +25,6 @@
         ])
         <p class="cabinet-sr-public__footer">
             {{ __('Powered by Titlo') }}
-            @if(empty($presentation) && !empty($report->public_token))
-                · <a href="{{ route('seo-reports.public.present', ['token' => $report->public_token]) }}">{{ __('Presentation mode') }}</a>
-                @if(empty($lite))
-                    · <a href="{{ route('seo-reports.public', ['token' => $report->public_token]) }}?lite=1">{{ __('Lite client dashboard') }}</a>
-                @else
-                    · <a href="{{ route('seo-reports.public', ['token' => $report->public_token]) }}">{{ __('Full report') }}</a>
-                @endif
-            @endif
         </p>
     </div>
     <script src="{{ asset('plugins/chart.js/3.9.1/chart.js') }}"></script>

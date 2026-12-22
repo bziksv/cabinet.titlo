@@ -575,12 +575,54 @@ class SeoChecklistDefaultTemplate
         ];
 
         $dueByCode = self::earlyDueDaysByCode();
+        $clientHelpByCode = self::clientHelpByCode();
         foreach ($tasks as &$task) {
             $task['due_days_from_start'] = $dueByCode[$task['code']] ?? null;
+            if (trim((string) ($task['client_help'] ?? '')) === '') {
+                $fromMap = trim((string) ($clientHelpByCode[$task['code']] ?? ''));
+                if ($fromMap !== '') {
+                    $task['client_help'] = $fromMap;
+                }
+            }
         }
         unset($task);
 
         return $tasks;
+    }
+
+    /**
+     * Клиентские пояснения системного шаблона. Seed в tasks() держит не все тексты,
+     * поэтому пустые поля добираются из карты — иначе пересборка VERSION затрёт шаблон.
+     *
+     * @return array<string, string>
+     */
+    public static function clientHelpByCode(): array
+    {
+        static $map = null;
+        if (is_array($map)) {
+            return $map;
+        }
+
+        $path = dirname(__DIR__, 2) . '/resources/seo-checklist/default-client-help.json';
+        if (!is_file($path)) {
+            $map = [];
+
+            return $map;
+        }
+
+        $decoded = json_decode((string) file_get_contents($path), true);
+        $map = [];
+        if (is_array($decoded)) {
+            foreach ($decoded as $code => $text) {
+                $code = trim((string) $code);
+                $text = trim((string) $text);
+                if ($code !== '' && $text !== '') {
+                    $map[$code] = $text;
+                }
+            }
+        }
+
+        return $map;
     }
 
     /**

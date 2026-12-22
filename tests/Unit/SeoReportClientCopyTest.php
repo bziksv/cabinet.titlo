@@ -40,6 +40,21 @@ class SeoReportClientCopyTest extends TestCase
         $this->assertStringNotContainsString('Site Audit', $lead);
     }
 
+    public function test_audit_plan_note_only_when_plan_has_audit_tasks(): void
+    {
+        $this->assertFalse(SeoReportClientCopy::auditTasksInPlan([]));
+        $this->assertFalse(SeoReportClientCopy::auditTasksInPlan([
+            ['id' => 1, 'title' => 'Собрать семантическое ядро'],
+        ]));
+        $this->assertTrue(SeoReportClientCopy::auditTasksInPlan([
+            ['id' => 2, 'title' => 'Дубли TITLE', 'audit' => ['crawl_id' => 78, 'code' => 'duplicate_title']],
+        ]));
+        $this->assertSame(
+            'По этим ошибкам уже сформировали задачи и поставили их в план работ.',
+            SeoReportClientCopy::auditPlanNote()
+        );
+    }
+
     public function test_traffic_lead_uses_quality_metrics_and_search(): void
     {
         $lead = SeoReportClientCopy::trafficLead([

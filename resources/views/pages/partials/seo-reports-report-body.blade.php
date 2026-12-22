@@ -2151,9 +2151,23 @@
                     $pagesFetched = (int) ($a['pages_fetched'] ?? 0);
                     $bucketTotal = max(1, (int) ($b['critical'] ?? 0) + (int) ($b['other'] ?? 0) + (int) ($b['important'] ?? 0) + (int) ($b['warning'] ?? 0) + (int) ($b['info'] ?? 0));
                 @endphp
-                @php $auditLead = \App\SeoReports\SeoReportClientCopy::auditLead($a); @endphp
+                @php
+                    $auditLead = \App\SeoReports\SeoReportClientCopy::auditLead($a);
+                    $auditPlanItems = is_array($snapshot['work_plan']['from_checklist'] ?? null)
+                        ? $snapshot['work_plan']['from_checklist']
+                        : [];
+                    $auditPlanNote = \App\SeoReports\SeoReportClientCopy::auditTasksInPlan($auditPlanItems)
+                        ? \App\SeoReports\SeoReportClientCopy::auditPlanNote()
+                        : '';
+                @endphp
                 @if($auditLead !== '')
                     <p class="cabinet-sr-comment">{{ $auditLead }}</p>
+                @endif
+                @if($auditPlanNote !== '')
+                    <p class="cabinet-sr-comment{{ $auditLead !== '' ? ' mt-2' : '' }}">
+                        {{ $auditPlanNote }}
+                        <a href="#sr-work_plan">Задачи по Плану следующие</a>
+                    </p>
                 @endif
                 <div class="cabinet-sr-kpi-grid">
                     <div class="cabinet-sr-kpi">

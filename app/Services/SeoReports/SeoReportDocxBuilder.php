@@ -251,6 +251,9 @@ class SeoReportDocxBuilder
             if ($lead !== '') {
                 $paras[] = $this->p($lead);
             }
+            if (SeoReportClientCopy::auditTasksInPlan($workPlanItems)) {
+                $paras[] = $this->p(SeoReportClientCopy::auditPlanNote());
+            }
             $finished = SeoReportClientCopy::auditFinishedLabel($audit);
             if ($finished) {
                 $paras[] = $this->p('Проверка завершена: ' . $finished, 'muted');
