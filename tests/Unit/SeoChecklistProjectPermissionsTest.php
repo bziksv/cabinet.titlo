@@ -116,6 +116,39 @@ class SeoChecklistProjectPermissionsTest extends TestCase
         $this->assertTrue($this->service->canWorkProject($project, 40));
     }
 
+    public function testTeamAuditorPmAndOwnerCanManageTasks(): void
+    {
+        $project = $this->project([
+            'user_id' => 10,
+            'owner_user_id' => 20,
+            'pm_user_id' => 30,
+            'team_id' => 1,
+        ]);
+        Capsule::table('seo_checklist_teams')->insert([
+            'id' => 1,
+            'user_id' => 10,
+            'title' => 'Team',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        foreach ([
+            40 => 'auditor',
+            41 => 'pm',
+            42 => 'owner',
+        ] as $userId => $role) {
+            Capsule::table('seo_checklist_team_members')->insert([
+                'team_id' => 1,
+                'user_id' => $userId,
+                'role' => $role,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->assertFalse($this->service->canAdministerProject($project, $userId));
+            $this->assertTrue($this->service->canManageProject($project, $userId), $role);
+            $this->assertTrue($this->service->canWorkProject($project, $userId), $role);
+        }
+    }
+
     public function testStrangerHasNoAccess(): void
     {
         $project = $this->project(['user_id' => 10, 'owner_user_id' => 20, 'pm_user_id' => 30]);

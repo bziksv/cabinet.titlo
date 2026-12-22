@@ -1282,10 +1282,14 @@ class SeoChecklistService
     }
 
     /**
-     * Управление задачами (добавить/удалить корневые) — создатель, ответственный или PM.
+     * Управление задачами (добавить/удалить корневые) —
+     * создатель, ответственный, PM, либо owner/pm/auditor назначенной команды.
      */
     public function canManageProject(SeoChecklistProject $project, int $userId): bool
     {
+        if ($userId < 1) {
+            return false;
+        }
         if ($this->canAdministerProject($project, $userId)) {
             return true;
         }
@@ -1296,7 +1300,29 @@ class SeoChecklistService
             return true;
         }
 
-        return false;
+        return in_array($this->teamRole($project, $userId), ['owner', 'pm', 'auditor'], true);
+    }
+
+    /**
+     * Роль в назначенной команде чеклиста, либо null.
+     */
+    private function teamRole(SeoChecklistProject $project, int $userId): ?string
+    {
+        if ($userId < 1 || ! $project->team_id || ! SeoChecklistTeam::tableReady()) {
+            return null;
+        }
+        if (! Schema::hasTable('seo_checklist_team_members')) {
+            return null;
+        }
+
+        $role = SeoChecklistTeamMember::query()
+            ->where('team_id', (int) $project->team_id)
+            ->where('user_id', $userId)
+            ->value('role');
+
+        $role = is_string($role) ? $role : '';
+
+        return $role !== '' ? $role : null;
     }
 
     /**
