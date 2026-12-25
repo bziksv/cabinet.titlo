@@ -37,13 +37,21 @@
         'page_depth' => __('Page depth'),
         'avg_visit_duration' => __('Avg. visit duration'),
     ];
+    $contractType = \App\SeoReports\SeoReportContract::typeFromSnapshot(is_array($snapshot) ? $snapshot : []);
+    $contractHasBilling = \App\SeoReports\SeoReportContract::snapshotHasBilling(is_array($snapshot) ? $snapshot : []);
+    $contractSnap = is_array($snapshot['contract'] ?? null) ? $snapshot['contract'] : [];
+    foreach ($sections as $i => $section) {
+        if (($section['key'] ?? '') === 'billing') {
+            $sections[$i]['title'] = \App\SeoReports\SeoReportContract::sectionTitle($contractType);
+        }
+    }
     $toc = [];
     foreach ($sections as $section) {
         $key = $section['key'];
         if ($key === 'cover') {
             continue;
         }
-        if ($key === 'billing' && empty($positions['billing'])) {
+        if ($key === 'billing' && !$contractHasBilling) {
             continue;
         }
         if (!$isLite && in_array($key, $legacyClientSections, true)) {
@@ -332,13 +340,16 @@
             if ($key === 'cover') {
                 continue;
             }
-            if ($key === 'billing' && empty($positions['billing'])) {
+            if ($key === 'billing' && !$contractHasBilling && ($isPublic || $isLite)) {
                 continue;
             }
             if (!$isLite && in_array($key, $legacyClientSections, true)) {
                 continue;
             }
             $enabled = array_key_exists('enabled', $section) ? !empty($section['enabled']) : true;
+            if ($key === 'billing' && !$contractHasBilling && !$enabled) {
+                continue;
+            }
             $clientVisible = array_key_exists('client_visible', $section) ? !empty($section['client_visible']) : true;
             if ($isPublic && !$clientVisible) {
                 continue;
@@ -373,12 +384,26 @@
 
             @if(!$isPublic && !$enabled)
                 <p class="small text-secondary mb-0">{{ __('Section disabled in project settings') }}</p>
+            @elseif($showDead && $key === 'billing')
+                @php
+                    $billFixUrl = $contractType === \App\SeoReports\SeoReportContract::TYPE_POSITIONS && $project->monitoring_project_id
+                        ? route('prices.index', ['id' => $project->monitoring_project_id])
+                        : route('pages.seo-reports.settings', ['id' => $project->id]);
+                @endphp
+                <p class="small text-secondary mb-0">
+                    {{ $section['message'] ?? __('TOP-10 payment is not configured') }} — {{ __('Hidden for client') }}.
+                    <a href="{{ $billFixUrl }}">{{ $contractType === \App\SeoReports\SeoReportContract::TYPE_POSITIONS ? __('SEO report fill budget and rates') : __('SEO report fill contract terms') }}</a>
+                </p>
             @elseif($showDead)
                 <p class="small text-secondary mb-0">
                     {{ __('Not connected') }} — {{ __('Hidden for client') }}.
                     @if(!empty($section['message'])) {{ $section['message'] }} @endif
                     <a href="{{ route('pages.seo-reports.settings', ['id' => $project->id]) }}">{{ __('Connect source') }}</a>
                 </p>
+            @elseif($key === 'billing' && $contractType === \App\SeoReports\SeoReportContract::TYPE_TRAFFIC && $contractHasBilling)
+                @include('pages.partials.seo-reports-contract-traffic', ['bill' => $contractSnap['traffic'], 'fmtNum' => $fmtNum])
+            @elseif($key === 'billing' && $contractType === \App\SeoReports\SeoReportContract::TYPE_HOURS && $contractHasBilling)
+                @include('pages.partials.seo-reports-contract-work-log', ['rows' => $contractSnap['work_log']])
             @elseif($key === 'billing' && !empty($positions['billing']))
                 @php
                     $bill = $positions['billing'];

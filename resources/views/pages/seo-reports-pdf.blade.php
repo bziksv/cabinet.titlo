@@ -164,6 +164,12 @@
             border-bottom: 1px solid #cbd5e1;
         }
         table.data tr:nth-child(even) td { background: #fafbfc; }
+        /* Журнал работ бывает длиннее страницы: блоку разрешаем разрыв, строке — нет. */
+        .section--flow { page-break-inside: auto; }
+        table.work-log { table-layout: fixed; font-size: 7.5px; }
+        table.work-log th { font-size: 6.5px; text-transform: none; padding: 4px; }
+        table.work-log td { padding: 4px; word-wrap: break-word; }
+        table.work-log tr { page-break-inside: avoid; }
         .path { color: #94a3b8; font-size: 7.5px; margin-top: 1px; }
         .prose { white-space: pre-wrap; font-size: 9.5px; color: #334155; }
         ul.bullets { margin: 2px 0 8px 0; padding: 0 0 0 14px; }
@@ -211,7 +217,13 @@
     $scorecard = $snapshot['scorecard'] ?? [];
     $insights = $snapshot['insights'] ?? [];
     $recommendations = $snapshot['recommendations'] ?? [];
-    $billing = is_array($positions['billing'] ?? null) ? $positions['billing'] : null;
+    $contractType = \App\SeoReports\SeoReportContract::typeFromSnapshot(is_array($snapshot) ? $snapshot : []);
+    $contractTraffic = $contractType === \App\SeoReports\SeoReportContract::TYPE_TRAFFIC && is_array($snapshot['contract']['traffic'] ?? null)
+        ? $snapshot['contract']['traffic'] : null;
+    $contractWorkLog = $contractType === \App\SeoReports\SeoReportContract::TYPE_HOURS && is_array($snapshot['contract']['work_log'] ?? null)
+        ? $snapshot['contract']['work_log'] : [];
+    $billing = $contractType === \App\SeoReports\SeoReportContract::TYPE_POSITIONS && is_array($positions['billing'] ?? null)
+        ? $positions['billing'] : null;
     $trafficLead = \App\SeoReports\SeoReportClientCopy::trafficLead(is_array($traffic) ? $traffic : null);
 @endphp
 
@@ -270,6 +282,69 @@
                 @endforeach
             </ul>
         @endif
+    </div>
+@endif
+
+@if(is_array($contractTraffic))
+    @php
+        $tb = $contractTraffic;
+        $tbRateDec = fmod((float) ($tb['rate'] ?? 0), 1.0) > 0 ? 2 : 0;
+        $tbReason = [
+            'rate' => __('SEO report traffic reason rate'),
+            'min' => __('SEO report traffic reason min'),
+            'max' => __('SEO report traffic reason max'),
+        ][$tb['reason'] ?? 'rate'] ?? '';
+    @endphp
+    <div class="section">
+        <h2>{{ \App\SeoReports\SeoReportContract::sectionTitle($contractType) }}</h2>
+        <p class="lead">{{ __('SEO report traffic pay rule') }}</p>
+        <table class="data">
+            <tr><td>{{ __('SEO report search visitors metrika') }}</td><td>{{ $fmt($tb['search_users'] ?? 0) }}</td></tr>
+            <tr><td>{{ __('SEO report traffic baseline') }}</td><td>{{ $fmt($tb['baseline'] ?? 0) }}</td></tr>
+            <tr><td>{{ __('SEO report counted search visitors') }}</td><td><strong>{{ $fmt($tb['counted'] ?? 0) }}</strong></td></tr>
+            <tr><td>{{ __('SEO report traffic rate') }}</td><td>{{ $fmt($tb['rate'] ?? 0, $tbRateDec) }} ₽</td></tr>
+            <tr><td>{{ __('SEO report traffic amount') }}</td><td>{{ $fmt($tb['amount'] ?? 0) }} ₽</td></tr>
+            @if((float) ($tb['min'] ?? 0) > 0)
+                <tr><td>{{ __('SEO report traffic min') }}</td><td>{{ $fmt($tb['min']) }} ₽</td></tr>
+            @endif
+            @if((float) ($tb['max'] ?? 0) > 0)
+                <tr><td>{{ __('SEO report traffic max') }}</td><td>{{ $fmt($tb['max']) }} ₽</td></tr>
+            @endif
+            <tr><td><strong>{{ __('SEO report traffic pay due') }}</strong></td><td><strong>{{ $fmt($tb['pay'] ?? 0) }} ₽</strong></td></tr>
+        </table>
+        <p class="lead">{{ $tbReason }}</p>
+    </div>
+@endif
+
+@if($contractWorkLog !== [])
+    <div class="section section--flow">
+        <h2>{{ \App\SeoReports\SeoReportContract::sectionTitle($contractType) }}</h2>
+        <table class="data work-log">
+            <thead>
+            <tr>
+                <th style="width: 4%;">№</th>
+                <th style="width: 20%;">{{ __('SEO report work log task') }}</th>
+                <th style="width: 10%;">{{ __('SEO report work log date') }}</th>
+                <th style="width: 11%;">{{ __('Status') }}</th>
+                <th style="width: 11%;">{{ __('SEO report work log assignee') }}</th>
+                <th style="width: 24%;">{{ __('SEO report work log specialist comment') }}</th>
+                <th style="width: 8%;">{{ __('SEO report work log needs approval') }}</th>
+                <th style="width: 12%;">{{ __('SEO report work log client comment') }}</th>
+            </tr>
+            </thead>
+            @foreach($contractWorkLog as $row)
+                <tr>
+                    <td>{{ $row['n'] ?? '' }}</td>
+                    <td>{{ $row['title'] ?? '' }}</td>
+                    <td>{{ !empty($row['date']) ? \Carbon\Carbon::parse($row['date'])->format('d.m.Y') : '—' }}</td>
+                    <td>{{ $row['status_label'] ?? '' }}</td>
+                    <td>{{ $row['assignee'] ?? '—' }}</td>
+                    <td>{!! !empty($row['specialist_comment']) ? nl2br(e($row['specialist_comment'])) : '—' !!}</td>
+                    <td>{{ !empty($row['needs_client_approval']) ? __('Yes') : __('No') }}</td>
+                    <td>{!! !empty($row['client_comment']) ? nl2br(e($row['client_comment'])) : '—' !!}</td>
+                </tr>
+            @endforeach
+        </table>
     </div>
 @endif
 

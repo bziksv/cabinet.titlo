@@ -121,6 +121,10 @@
                                placeholder="www.example.com, m.example.com">
                         <div class="form-text">{{ __('Mirror domains hint') }}</div>
                     </div>
+                    <div class="mb-3">
+                        @include('pages.partials.seo-reports-contract-fields', ['settings' => $settings, 'idPrefix' => 'srContract'])
+                        <div class="form-text">{{ __('SEO report contract change hint') }}</div>
+                    </div>
                     <button type="button" class="btn btn-outline-primary btn-sm" data-sr-step-next="2">{{ __('Next step') }}</button>
                 </div>
             </details>
@@ -221,6 +225,22 @@
                                 </option>
                             @endforeach
                         </select>
+                        @php
+                            $settingsContractType = \App\SeoReports\SeoReportContract::fromSettings($settings)['type'];
+                            $linkedMonitoring = null;
+                            foreach ($monitoringOptions as $option) {
+                                if ((int) $option['id'] === (int) $project->monitoring_project_id) {
+                                    $linkedMonitoring = $option;
+                                }
+                            }
+                        @endphp
+                        @if($settingsContractType === \App\SeoReports\SeoReportContract::TYPE_POSITIONS && $linkedMonitoring
+                            && (($linkedMonitoring['budget'] ?? 0) <= 0 || ($linkedMonitoring['rates'] ?? 0) <= 0))
+                            <div class="alert alert-warning small py-2 px-3 mt-2 mb-0">
+                                {{ __('SEO report positions budget missing') }}
+                                <a href="{{ route('prices.index', ['id' => $linkedMonitoring['id']]) }}" target="_blank" rel="noopener">{{ __('SEO report fill budget and rates') }}</a>
+                            </div>
+                        @endif
                     </div>
                     <div class="mb-3">
                         <label class="form-label">{{ __('Metrika goals') }}</label>

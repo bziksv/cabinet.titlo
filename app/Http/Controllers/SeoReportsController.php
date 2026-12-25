@@ -11,6 +11,7 @@ use App\SeoChecklist\SeoChecklistProject;
 use App\SeoReports\SeoReport;
 use App\SeoReports\SeoReportBindings;
 use App\SeoReports\SeoReportBrandColor;
+use App\SeoReports\SeoReportContract;
 use App\SeoReports\SeoReportKpiGoals;
 use App\SeoReports\SeoReportPeriodResolver;
 use App\SeoReports\SeoReportPhraseLibrary;
@@ -634,6 +635,7 @@ class SeoReportsController extends Controller
             'auto_email_message' => null,
             'auto_email_cc_manager' => false,
             'mirror_domains' => [],
+            'contract' => SeoReportContract::fromInput($request->all()),
         ];
 
         $projectTitle = trim((string) $request->input('title', ''));
@@ -838,6 +840,9 @@ class SeoReportsController extends Controller
         $settings['auto_email_to'] = trim((string) $request->input('auto_email_to', '')) ?: null;
         $settings['auto_email_message'] = trim((string) $request->input('auto_email_message', '')) ?: null;
         $settings['auto_email_cc_manager'] = $request->boolean('auto_email_cc_manager');
+        if ($request->has('contract_type')) {
+            $settings['contract'] = SeoReportContract::fromInput($request->all());
+        }
         // VK Ads / SMM пока в разработке: не принимаем ввод, сохраняем уже записанные значения.
         $mirrors = preg_split('/[\s,;]+/', (string) $request->input('mirror_domains', '')) ?: [];
         $settings['mirror_domains'] = array_values(array_filter(array_map(static function ($d) {

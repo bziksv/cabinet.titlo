@@ -5,6 +5,7 @@ namespace App\Services\SeoReports;
 use App\SeoReports\SeoReport;
 use App\SeoReports\SeoReportBrandColor;
 use App\SeoReports\SeoReportClientCopy;
+use App\SeoReports\SeoReportContract;
 use App\SeoReports\SeoReportMetrikaLabels;
 use App\SeoReports\SeoReportProject;
 use ZipArchive;
@@ -103,8 +104,71 @@ class SeoReportDocxBuilder
             $paras[] = $this->spacer();
         }
 
+        $contractType = SeoReportContract::typeFromSnapshot($snapshot);
+        $contractTraffic = $contractType === SeoReportContract::TYPE_TRAFFIC && is_array($snapshot['contract']['traffic'] ?? null)
+            ? $snapshot['contract']['traffic'] : null;
+        if ($contractTraffic) {
+            $tb = $contractTraffic;
+            $rateDec = fmod((float) ($tb['rate'] ?? 0), 1.0) > 0 ? 2 : 0;
+            $paras[] = $this->p(SeoReportContract::sectionTitle($contractType), 'h1');
+            $paras[] = $this->p(__('SEO report traffic pay rule'));
+            $rows = [
+                [__('SEO report search visitors metrika'), $this->num($tb['search_users'] ?? 0)],
+                [__('SEO report traffic baseline'), $this->num($tb['baseline'] ?? 0)],
+                [__('SEO report counted search visitors'), $this->num($tb['counted'] ?? 0)],
+                [__('SEO report traffic rate'), $this->num($tb['rate'] ?? 0, $rateDec) . ' ₽'],
+                [__('SEO report traffic amount'), $this->num($tb['amount'] ?? 0) . ' ₽'],
+            ];
+            if ((float) ($tb['min'] ?? 0) > 0) {
+                $rows[] = [__('SEO report traffic min'), $this->num($tb['min']) . ' ₽'];
+            }
+            if ((float) ($tb['max'] ?? 0) > 0) {
+                $rows[] = [__('SEO report traffic max'), $this->num($tb['max']) . ' ₽'];
+            }
+            $rows[] = [__('SEO report traffic pay due'), $this->num($tb['pay'] ?? 0) . ' ₽'];
+            $paras[] = $this->dataTable(['', ''], $rows);
+            $reasons = [
+                'rate' => __('SEO report traffic reason rate'),
+                'min' => __('SEO report traffic reason min'),
+                'max' => __('SEO report traffic reason max'),
+            ];
+            $paras[] = $this->p($reasons[$tb['reason'] ?? 'rate'] ?? '', 'muted');
+            $paras[] = $this->spacer();
+        }
+
+        $workLog = $contractType === SeoReportContract::TYPE_HOURS && is_array($snapshot['contract']['work_log'] ?? null)
+            ? $snapshot['contract']['work_log'] : [];
+        if ($workLog !== []) {
+            $paras[] = $this->p(SeoReportContract::sectionTitle($contractType), 'h1');
+            $rows = [];
+            foreach ($workLog as $row) {
+                $rows[] = [
+                    (string) ($row['n'] ?? ''),
+                    (string) ($row['title'] ?? ''),
+                    !empty($row['date']) ? date('d.m.Y', strtotime((string) $row['date'])) : '—',
+                    (string) ($row['status_label'] ?? ''),
+                    (string) ($row['assignee'] ?? '—'),
+                    (string) ($row['specialist_comment'] ?? '—'),
+                    !empty($row['needs_client_approval']) ? __('Yes') : __('No'),
+                    (string) ($row['client_comment'] ?? '—'),
+                ];
+            }
+            $paras[] = $this->dataTable([
+                '№',
+                __('SEO report work log task'),
+                __('SEO report work log date'),
+                __('Status'),
+                __('SEO report work log assignee'),
+                __('SEO report work log specialist comment'),
+                __('SEO report work log needs approval'),
+                __('SEO report work log client comment'),
+            ], $rows);
+            $paras[] = $this->spacer();
+        }
+
         $positions = is_array($snapshot['positions'] ?? null) ? $snapshot['positions'] : null;
-        $billing = is_array($positions['billing'] ?? null) ? $positions['billing'] : null;
+        $billing = $contractType === SeoReportContract::TYPE_POSITIONS && is_array($positions['billing'] ?? null)
+            ? $positions['billing'] : null;
         if ($billing) {
             $paras[] = $this->p('Оплата за ТОП-10', 'h1');
             $budget = (float) ($billing['budget'] ?? 0);
@@ -354,6 +418,42 @@ class SeoReportDocxBuilder
             . '</w:tblBorders>'
             . '</w:tblPr>'
             . $rows
+            . '</w:tbl>';
+    }
+
+    /**
+     * @param  list<string>  $headers
+     * @param  list<list<string>>  $rows
+     */
+    private function dataTable(array $headers, array $rows): string
+    {
+        $width = (int) floor(9026 / max(1, count($headers)));
+        $xml = '<w:tr>';
+        foreach ($headers as $h) {
+            $xml .= $this->tc($h, $width, true, false, '64748B', 16);
+        }
+        $xml .= '</w:tr>';
+        foreach ($rows as $row) {
+            $xml .= '<w:tr>';
+            foreach ($row as $cell) {
+                $xml .= $this->tc(str_replace("\n", ' / ', $cell), $width, false, false, '0F172A', 16);
+            }
+            $xml .= '</w:tr>';
+        }
+
+        return '<w:tbl>'
+            . '<w:tblPr>'
+            . '<w:tblW w:w="9026" w:type="dxa"/>'
+            . '<w:tblBorders>'
+            . '<w:top w:val="single" w:sz="4" w:color="E2E8F0"/>'
+            . '<w:left w:val="single" w:sz="4" w:color="E2E8F0"/>'
+            . '<w:bottom w:val="single" w:sz="4" w:color="E2E8F0"/>'
+            . '<w:right w:val="single" w:sz="4" w:color="E2E8F0"/>'
+            . '<w:insideH w:val="single" w:sz="4" w:color="E2E8F0"/>'
+            . '<w:insideV w:val="single" w:sz="4" w:color="E2E8F0"/>'
+            . '</w:tblBorders>'
+            . '</w:tblPr>'
+            . $xml
             . '</w:tbl>';
     }
 

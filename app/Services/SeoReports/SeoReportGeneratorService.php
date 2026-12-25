@@ -4,6 +4,7 @@ namespace App\Services\SeoReports;
 
 use App\MonitoringProject;
 use App\SeoReports\SeoReport;
+use App\SeoReports\SeoReportContract;
 use App\SeoReports\SeoReportKpiGoals;
 use App\SeoReports\SeoReportProject;
 use App\SeoReports\SeoReportSectionRegistry;
@@ -360,7 +361,30 @@ class SeoReportGeneratorService
                 ];
             }
 
-            if (!empty($toggles['billing'])) {
+            $contract = SeoReportContract::fromSettings($settings);
+            $snapshot['contract'] = ['type' => $contract['type']];
+            if ($contract['type'] === SeoReportContract::TYPE_TRAFFIC) {
+                // Главный документ договора: считаем всегда, даже если блок выключен в шаблоне.
+                $sectionStates['billing'] = $this->collectTrafficBilling($project, $report, $contract, $snapshot);
+            } elseif ($contract['type'] === SeoReportContract::TYPE_HOURS) {
+                $log = $report->period_from && $report->period_to
+                    ? $this->titloModules->collectWorkLog(
+                        (int) $project->user_id,
+                        (string) $project->domain,
+                        $report->period_from,
+                        $report->period_to
+                    )
+                    : ['ok' => false, 'status' => SeoReportSectionRegistry::SOURCE_STATUS_ERROR, 'message' => __('Invalid period')];
+                if (!empty($log['ok'])) {
+                    $snapshot['contract']['work_log'] = $log['data']['rows'];
+                    $snapshot['contract']['work_log_url'] = $log['data']['open_url'];
+                }
+                $sectionStates['billing'] = [
+                    'enabled' => true,
+                    'source_status' => !empty($log['ok']) ? SeoReportSectionRegistry::SOURCE_STATUS_OK : (string) $log['status'],
+                    'message' => $log['message'] ?? null,
+                ];
+            } elseif (!empty($toggles['billing'])) {
                 $billing = is_array($snapshot['positions']['billing'] ?? null)
                     ? $snapshot['positions']['billing']
                     : null;
@@ -371,6 +395,9 @@ class SeoReportGeneratorService
                         : SeoReportSectionRegistry::SOURCE_STATUS_EMPTY,
                     'message' => $billing ? null : __('TOP-10 payment is not configured'),
                 ];
+            }
+            if (isset($sectionStates['billing'])) {
+                $sectionStates['billing']['title'] = SeoReportContract::sectionTitle($contract['type']);
             }
 
             if ($sourcesTried > 0 && $sourcesOk === $sourcesTried) {
@@ -518,6 +545,54 @@ class SeoReportGeneratorService
 
             return ['ok' => false, 'message' => $report->fail_reason, 'report' => $report];
         }
+    }
+
+    /**
+     * @param array{type:string,traffic:array{baseline:int,rate:float,min:float,max:float}} $contract
+     * @param array<string,mixed> $snapshot
+     * @return array{enabled:bool,source_status:string,message:?string}
+     */
+    private function collectTrafficBilling(SeoReportProject $project, SeoReport $report, array $contract, array &$snapshot): array
+    {
+        $state = static function (string $status, ?string $message): array {
+            return ['enabled' => true, 'source_status' => $status, 'message' => $message];
+        };
+        if (!SeoReportContract::trafficTermsReady($contract['traffic'])) {
+            return $state(SeoReportSectionRegistry::SOURCE_STATUS_EMPTY, __('SEO report traffic terms missing'));
+        }
+
+        $users = $snapshot['traffic']['search']['kpis']['users']['value'] ?? null;
+        if ($users === null) {
+            $counterId = (int) $project->metrika_counter_id;
+            $userId = (int) $project->user_id;
+            if ($counterId < 1 || !$this->metrika->isConnected($userId)) {
+                return $state(SeoReportSectionRegistry::SOURCE_STATUS_NOT_CONNECTED, __('Yandex Metrika is not connected'));
+            }
+            if (!$report->period_from || !$report->period_to) {
+                return $state(SeoReportSectionRegistry::SOURCE_STATUS_ERROR, __('Invalid period'));
+            }
+            $totals = $this->metrika->sessionTotalsForPeriodFiltered(
+                $userId,
+                $counterId,
+                $report->period_from->format('Y-m-d'),
+                $report->period_to->format('Y-m-d'),
+                self::ORGANIC_FILTER
+            );
+            if ($totals === null) {
+                return $state(SeoReportSectionRegistry::SOURCE_STATUS_ERROR, __('Could not load Metrika stats'));
+            }
+            $users = $totals['users'] ?? 0;
+        }
+
+        $snapshot['contract']['traffic'] = SeoReportContract::trafficBilling(
+            (int) round((float) $users),
+            $contract['traffic']
+        ) + [
+            'period_from' => optional($report->period_from)->format('Y-m-d'),
+            'period_to' => optional($report->period_to)->format('Y-m-d'),
+        ];
+
+        return $state(SeoReportSectionRegistry::SOURCE_STATUS_OK, null);
     }
 
     /**
@@ -1795,7 +1870,8 @@ class SeoReportGeneratorService
                 ];
             }
             $billing = is_array($positions['billing'] ?? null) ? $positions['billing'] : null;
-            if ($billing && isset($billing['paid'])) {
+            if ($billing && isset($billing['paid'])
+                && SeoReportContract::typeFromSnapshot($snapshot) === SeoReportContract::TYPE_POSITIONS) {
                 $cards[] = [
                     'key' => 'billing',
                     'label' => __('TOP-10 payment due'),
@@ -1804,6 +1880,17 @@ class SeoReportGeneratorService
                     'delta_class' => '',
                 ];
             }
+        }
+
+        $trafficBill = is_array($snapshot['contract']['traffic'] ?? null) ? $snapshot['contract']['traffic'] : null;
+        if ($trafficBill) {
+            array_unshift($cards, [
+                'key' => 'billing',
+                'label' => __('SEO report traffic pay due'),
+                'value' => number_format((float) $trafficBill['pay'], 0, ',', ' ') . ' ₽',
+                'delta' => number_format((int) $trafficBill['counted'], 0, ',', ' ') . ' ' . __('SEO report counted visitors short'),
+                'delta_class' => '',
+            ]);
         }
 
         return array_slice($cards, 0, 6);

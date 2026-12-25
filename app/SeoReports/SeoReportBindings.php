@@ -115,6 +115,7 @@ class SeoReportBindings
                 'monitoring_projects.id',
                 'monitoring_projects.url',
                 'monitoring_projects.name',
+                'monitoring_projects.budget',
             ])
             ->each(static function ($row) use (&$out) {
                 $domain = HomeUserSites::normalizeDomain((string) $row->url);
@@ -134,8 +135,33 @@ class SeoReportBindings
                     'name' => $name,
                     'domain' => $domain,
                     'label' => $label,
+                    'budget' => (float) ($row->budget ?? 0),
+                    'rates' => 0,
                 ];
             });
+
+        $ids = array_column($out, 'id');
+        if ($ids !== []) {
+            try {
+                $rates = \Illuminate\Support\Facades\DB::table('monitoring_keyword_prices as p')
+                    ->join('monitoring_keywords as k', 'k.id', '=', 'p.monitoring_keyword_id')
+                    ->whereIn('k.monitoring_project_id', $ids)
+                    ->where(static function ($q) {
+                        $q->where('p.top10', '>', 0)
+                            ->orWhere('p.top20', '>', 0)
+                            ->orWhere('p.top50', '>', 0)
+                            ->orWhere('p.top100', '>', 0);
+                    })
+                    ->groupBy('k.monitoring_project_id')
+                    ->selectRaw('k.monitoring_project_id as pid, COUNT(DISTINCT p.monitoring_keyword_id) as cnt')
+                    ->pluck('cnt', 'pid');
+                foreach ($out as $i => $row) {
+                    $out[$i]['rates'] = (int) ($rates[$row['id']] ?? 0);
+                }
+            } catch (\Throwable $e) {
+                // без ставок мастер просто не покажет подсказку
+            }
+        }
 
         return $out;
     }

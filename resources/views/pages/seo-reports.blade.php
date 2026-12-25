@@ -266,10 +266,20 @@
                             <label class="form-label" for="cabinetSrTitle">{{ __('Title') }} <span class="text-secondary">({{ __('optional') }})</span></label>
                             <input type="text" class="form-control" name="title" id="cabinetSrTitle" maxlength="190">
                         </div>
+                        <div class="mt-3">
+                            @include('pages.partials.seo-reports-contract-fields', ['settings' => [], 'idPrefix' => 'cabinetSrContract'])
+                        </div>
                     </div>
 
                     <div data-sr-step="2" hidden>
                         <p class="small text-secondary">{{ __('SEO report wizard integrations hint') }}</p>
+                        <div class="alert alert-warning small py-2 px-3" data-sr-contract-warning hidden>
+                            <span data-sr-contract-warning-case="no_monitoring" hidden>{{ __('SEO report positions need monitoring') }}</span>
+                            <span data-sr-contract-warning-case="no_budget" hidden>{{ __('SEO report positions budget missing') }}
+                                <a href="#" target="_blank" rel="noopener" data-sr-contract-warning-link>{{ __('SEO report fill budget and rates') }}</a>
+                            </span>
+                            <span data-sr-contract-warning-case="no_metrika" hidden>{{ __('SEO report traffic needs metrika') }}</span>
+                        </div>
                         <div class="mb-2"
                              data-sr-metrika
                              data-metrika-configured="{{ !empty($metrikaConfigured) ? '1' : '0' }}"
@@ -390,7 +400,9 @@
                                     data-placeholder="{{ __('Not connected') }}">
                                 <option value=""></option>
                                 @foreach(($monitoringOptions ?? []) as $option)
-                                    <option value="{{ $option['id'] }}">{{ $option['label'] }}</option>
+                                    <option value="{{ $option['id'] }}"
+                                            data-billing-ready="{{ ($option['budget'] ?? 0) > 0 && ($option['rates'] ?? 0) > 0 ? '1' : '0' }}"
+                                            data-prices-url="{{ route('prices.index', ['id' => $option['id']]) }}">{{ $option['label'] }}</option>
                                 @endforeach
                             </select>
                             <div class="form-text">{{ __('Monitoring connect from create hint') }}</div>
@@ -741,9 +753,45 @@
                     }
                 }
 
+                function syncContractWarning() {
+                    var box = form.querySelector('[data-sr-contract-warning]');
+                    if (!box) return;
+                    var typeEl = form.querySelector('[data-sr-contract-type]:checked');
+                    var type = typeEl ? typeEl.value : 'positions';
+                    var reason = '';
+                    if (type === 'positions') {
+                        var opt = monitoringSelect && monitoringSelect.value
+                            ? monitoringSelect.options[monitoringSelect.selectedIndex]
+                            : null;
+                        if (!opt) {
+                            reason = 'no_monitoring';
+                        } else if (opt.getAttribute('data-billing-ready') !== '1') {
+                            reason = 'no_budget';
+                            var link = box.querySelector('[data-sr-contract-warning-link]');
+                            if (link) link.href = opt.getAttribute('data-prices-url') || '#';
+                        }
+                    } else if (type === 'traffic' && metrikaSelect && !metrikaSelect.value) {
+                        reason = 'no_metrika';
+                    }
+                    box.hidden = reason === '';
+                    box.querySelectorAll('[data-sr-contract-warning-case]').forEach(function (el) {
+                        el.hidden = el.getAttribute('data-sr-contract-warning-case') !== reason;
+                    });
+                }
+                form.addEventListener('sr:contract-type', syncContractWarning);
+                [monitoringSelect, metrikaSelect].forEach(function (el) {
+                    if (!el) return;
+                    el.addEventListener('change', syncContractWarning);
+                    if (typeof window.jQuery !== 'undefined') {
+                        window.jQuery(el).on('change.select2', syncContractWarning);
+                    }
+                });
+
                 domainSelect.addEventListener('change', syncHints);
+                domainSelect.addEventListener('change', syncContractWarning);
                 if (typeof window.jQuery !== 'undefined') {
                     window.jQuery(domainSelect).on('change.select2', syncHints);
+                    window.jQuery(domainSelect).on('change.select2', syncContractWarning);
                 }
                 btnNext.addEventListener('click', function () {
                     if (step === 1 && !domainSelect.value) {
@@ -756,7 +804,10 @@
                     }
                     if (step < max) {
                         step += 1;
-                        if (step === 2) syncHints();
+                        if (step === 2) {
+                            syncHints();
+                            syncContractWarning();
+                        }
                         render();
                     }
                 });
