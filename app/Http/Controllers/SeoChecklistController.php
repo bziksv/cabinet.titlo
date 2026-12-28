@@ -43,7 +43,7 @@ class SeoChecklistController extends Controller
 
         $projects = $this->service->accessibleProjectsQuery($userId)
             ->where('status', 'active')
-            ->with(['ownerUser', 'pmUser', 'template', 'team.members.user'])
+            ->with(['creatorUser', 'ownerUser', 'pmUser', 'template', 'team.members.user'])
             ->orderByDesc('last_activity_at')
             ->orderByDesc('id')
             ->get();
@@ -1466,7 +1466,7 @@ class SeoChecklistController extends Controller
 
         $this->service->syncAutoStatuses($project, $authId);
         $project->refresh();
-        $project->load(['ownerUser', 'pmUser', 'team.members.user']);
+        $project->load(['creatorUser', 'ownerUser', 'pmUser', 'team.members.user']);
         $noteWith = ['notes.user', 'notes.attachments', 'notes.revisions.user'];
         if (\App\SeoChecklist\SeoChecklistNoteRead::tableReady()) {
             $noteWith['notes.reads'] = function ($q) use ($authId) {

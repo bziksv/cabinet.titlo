@@ -1746,7 +1746,7 @@
     "For example: export monitoring report to Excel": "Например: экспорт отчёта мониторинга в Excel",
     "For review": "На проверку",
     "For review filter hint": "Только задачи, ожидающие вашей проверки",
-    "For review hint": "Задачи, ожидающие проверки PM или аудитора. Можно сразу поставить «Выполнено» или вернуть в работу.",
+    "For review hint": "Задачи, ожидающие проверки создателя проекта, PM или аудитора. Можно сразу поставить «Выполнено» или вернуть в работу.",
     "Force regenerate existing": "Перегенерировать существующие",
     "Forgot Your Password?": "Забыли пароль?",
     "Formation based on the first available phrase (old)": "Формирование на основе первой попавшейся фразы (old)",
@@ -3720,9 +3720,9 @@
     "One word per line or separated by spaces": "По одному слову на строку или через пробел",
     "Ongoing": "Сейчас",
     "Only .txt files are supported": "Поддерживаются только файлы .txt",
-    "Only PM or auditor can approve": "Закрыть с проверки могут только PM или аудитор",
+    "Only PM or auditor can approve": "Закрыть с проверки могут только создатель проекта, PM или аудитор",
     "Only administrators can reply to tickets.": "Отвечать на тикеты могут только администраторы.",
-    "Only creator, PM or auditor can close checklist item": "Закрыть пункт могут только тот, кто поставил, PM или аудитор",
+    "Only creator, PM or auditor can close checklist item": "Закрыть пункт могут только тот, кто поставил, создатель проекта, PM или аудитор",
     "Only in list A": "Уникальные фразы списка A",
     "Only in list B": "Уникальные фразы списка B",
     "Only projects already shared with this user will be listed.": "Показываются только проекты, к которым у этого пользователя уже есть доступ.",
@@ -7082,5 +7082,6 @@
     "SEO report traffic reason max": "Сумма по ставке выше максимального бюджета — к оплате максимальный бюджет.",
     "SEO report counted search visits": "Учитываемые визиты из поиска",
     "SEO report counted visits short": "учитываемых визитов",
-    "SEO report search visits metrika": "Визиты из поиска по Метрике"
+    "SEO report search visits metrika": "Визиты из поиска по Метрике",
+    "Project creator": "Создатель проекта"
 }

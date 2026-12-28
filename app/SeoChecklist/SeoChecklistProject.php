@@ -44,6 +44,11 @@ class SeoChecklistProject extends Model
         return $this->belongsTo(SeoChecklistTeam::class, 'team_id');
     }
 
+    public function creatorUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
     public function ownerUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_user_id');

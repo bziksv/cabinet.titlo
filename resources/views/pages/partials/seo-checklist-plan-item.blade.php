@@ -193,7 +193,7 @@
                                     aria-label="{{ __('Status') }}">
                                 @foreach($statusLabels as $value => $label)
                                     @php
-                                        // done/skip: только PM/аудитор; из «На проверку».
+                                        // done/skip: только создатель проекта/PM/аудитор; из «На проверку».
                                         // Опции всегда в DOM у canApprove (hidden), иначе после смены на review
                                         // без reload «Выполнено» не появится в селекте.
                                         $isClosedOpt = in_array($value, ['done', 'skip'], true);

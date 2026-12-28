@@ -281,6 +281,12 @@
                         <div class="cabinet-sc-card__bar" aria-hidden="true">
                             <span style="width: {{ $pct }}%"></span>
                         </div>
+                        @php
+                            $creator = $project->creatorUser;
+                            $creatorName = $creator
+                                ? (trim(($creator->name ?? '') . ' ' . ($creator->last_name ?? '')) ?: (string) $creator->email)
+                                : '';
+                        @endphp
                         <div class="cabinet-sc-card__people">
                             @if($ownerInitials)
                                 <span class="cabinet-sc-avatar" aria-hidden="true">{{ $ownerInitials }}</span>
@@ -291,7 +297,9 @@
                                         {{ __('Team') }}: <strong>{{ $team->title }}</strong>
                                         <span class="cabinet-sc-card__team-count">{{ $team->members->count() }} {{ __('members') }}</span>
                                     </span>
+                                    <span>{{ __('Project creator') }}: <strong>{{ $creatorName ?: '—' }}</strong></span>
                                 @else
+                                    <span>{{ __('Project creator') }}: <strong>{{ $creatorName ?: '—' }}</strong></span>
                                     <span>{{ __('SEO role owner') }}: <strong>{{ $ownerName ?: '—' }}</strong></span>
                                     <span>
                                         {{ __('SEO role PM') }}:

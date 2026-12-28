@@ -3146,12 +3146,12 @@ class SeoChecklistService
 
         if ($status === 'done' || $status === 'skip') {
             if ($item->isSubtask()) {
-                // Пункт чеклиста: без «на проверку», но закрыть могут только поставивший / PM / аудитор
+                // Пункт чеклиста: без «на проверку», но закрыть могут только поставивший / создатель проекта / PM / аудитор
                 if (!$this->canCloseChecklistItem($item, $project, $userId)) {
                     return ['ok' => false, 'message' => __('Only creator, PM or auditor can close checklist item')];
                 }
             } else {
-                // Основные задачи — только PM/аудитор и только из «На проверку».
+                // Основные задачи — только создатель проекта / PM / аудитор и только из «На проверку».
                 if ($from !== 'review') {
                     return ['ok' => false, 'message' => __('Send to review first')];
                 }
@@ -3266,16 +3266,15 @@ class SeoChecklistService
     }
 
     /**
-     * Закрыть задачу с «На проверку» / видеть очередь — только PM или аудитор проекта.
-     * Владелец аккаунта сам по себе сюда не попадает (иначе вкладка у всех создателей проектов).
-     * Если владелец аккаунта ещё и PM/аудитор в команде проекта — доступ есть.
+     * Закрыть задачу с «На проверку» / видеть очередь — создатель проекта, PM или аудитор.
+     * Ответственный без одной из этих ролей с проверки не закрывает.
      */
     public function canApproveReview(SeoChecklistProject $project, int $userId): bool
     {
         if ($userId < 1) {
             return false;
         }
-        if ((int) $project->pm_user_id === $userId) {
+        if ((int) $project->user_id === $userId || (int) $project->pm_user_id === $userId) {
             return true;
         }
         if ($project->team_id && SeoChecklistTeam::tableReady()) {

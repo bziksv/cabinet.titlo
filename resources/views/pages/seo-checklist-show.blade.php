@@ -23,6 +23,10 @@
         $pmLabel = $pm
             ? trim(($pm->name ?? '') . ' ' . ($pm->last_name ?? '')) ?: $pm->email
             : '—';
+        $creator = $project->creatorUser;
+        $creatorLabel = $creator
+            ? trim(($creator->name ?? '') . ' ' . ($creator->last_name ?? '')) ?: $creator->email
+            : '—';
         $canManage = $canManage ?? true;
         $canAdmin = $canAdmin ?? $canManage;
         $accessKind = $accessKind ?? 'account';
@@ -164,7 +168,11 @@
                             <span>{{ __('Team') }}: <strong>{{ $project->team->title }}</strong>
                                 <span class="text-secondary">({{ number_format($project->team->members->count(), 0, '', ' ') }} {{ __('members') }})</span>
                             </span>
+                            <span class="cabinet-sc-team-line__sep">·</span>
+                            <span>{{ __('Project creator') }}: <strong>{{ $creatorLabel }}</strong></span>
                         @else
+                            <span>{{ __('Project creator') }}: <strong>{{ $creatorLabel }}</strong></span>
+                            <span class="cabinet-sc-team-line__sep">·</span>
                             <span>{{ __('SEO role owner') }}: <strong>{{ $ownerLabel }}</strong></span>
                             <span class="cabinet-sc-team-line__sep">·</span>
                             <span>{{ __('SEO role PM') }}: <strong>{{ $pmLabel }}</strong></span>
