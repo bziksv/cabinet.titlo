@@ -2581,6 +2581,39 @@
     visibility: visible;
 }
 
+.cabinet-sr-traffic-hero__tip {
+    position: absolute;
+    z-index: 3;
+    display: none;
+    padding: 12px;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+
+.cabinet-sr-traffic-hero__tip.is-visible {
+    display: block;
+}
+
+.cabinet-sr-traffic-hero__tip-title {
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.cabinet-sr-traffic-hero__tip-row i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border: 1px solid #fff;
+    vertical-align: -1px;
+}
+
 .cabinet-sr-traffic-hero__text span {
     position: absolute;
     pointer-events: auto;
@@ -5135,16 +5168,3 @@ dialog.cabinet-sr-pd::backdrop { background: rgba(15, 23, 42, .55); }
     overflow-wrap: anywhere;
 }
 
-/* Журнал работ (договор «часы»): 8 колонок, длинные названия и комментарии переносятся */
-.cabinet-sr-work-log { table-layout: fixed; }
-.cabinet-sr-work-log th,
-.cabinet-sr-work-log td { white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
-.cabinet-sr-work-log th { text-transform: none; letter-spacing: 0; font-size: 0.75rem; }
-.cabinet-sr-work-log th:nth-child(1) { width: 2.5rem; }
-.cabinet-sr-work-log th:nth-child(2) { width: 22%; }
-.cabinet-sr-work-log th:nth-child(3) { width: 6.5rem; }
-.cabinet-sr-work-log th:nth-child(4) { width: 8.5rem; }
-.cabinet-sr-work-log th:nth-child(5) { width: 8.5rem; }
-.cabinet-sr-work-log th:nth-child(7) { width: 7rem; }
-.cabinet-sr-work-log th:nth-child(8) { width: 14%; }
-.cabinet-sr-work-log td:nth-child(3) { white-space: nowrap; }

@@ -236,6 +236,55 @@
             textLayer.classList.add('is-ready');
         }
 
+        // Текстовый слой лежит поверх canvas, поэтому подсказку тоже рисуем HTML-ом слоем выше.
+        function compareTooltipHtml(context) {
+            var tt = context.tooltip;
+            var host = canvas.parentElement;
+            var el = host.querySelector('.cabinet-sr-traffic-hero__tip');
+            if (!el) {
+                el = document.createElement('div');
+                el.className = 'cabinet-sr-traffic-hero__tip';
+                el.setAttribute('role', 'tooltip');
+                host.appendChild(el);
+            }
+            if (!tt || tt.opacity === 0) {
+                el.classList.remove('is-visible');
+                return;
+            }
+            var points = tt.dataPoints || [];
+            el.textContent = '';
+            var title = document.createElement('div');
+            title.className = 'cabinet-sr-traffic-hero__tip-title';
+            title.textContent = (points[0] && points[0].label) || '';
+            el.appendChild(title);
+            points.forEach(function (p) {
+                var row = document.createElement('div');
+                row.className = 'cabinet-sr-traffic-hero__tip-row';
+                var sw = document.createElement('i');
+                sw.style.background = p.datasetIndex === 0 ? colorPrev : colorCur;
+                row.appendChild(sw);
+                row.appendChild(document.createTextNode(p.dataset.label + ': ' + formatNum(p.raw)));
+                el.appendChild(row);
+            });
+            var d = points[0] ? deltas[points[0].dataIndex] : null;
+            if (d !== null && d !== undefined) {
+                var delta = document.createElement('div');
+                delta.className = 'cabinet-sr-traffic-hero__tip-row';
+                delta.textContent = (d > 0 ? '+' : '') + String(Math.round(d * 10) / 10).replace('.', ',') + '%';
+                el.appendChild(delta);
+            }
+            el.classList.add('is-visible');
+            var w = el.offsetWidth;
+            var h = el.offsetHeight;
+            var left = tt.caretX + 14;
+            if (left + w > host.clientWidth) {
+                left = tt.caretX - w - 14;
+            }
+            var top = Math.min(Math.max(tt.caretY - h / 2, 0), Math.max(host.clientHeight - h, 0));
+            el.style.left = Math.max(left, 0) + 'px';
+            el.style.top = top + 'px';
+        }
+
         var valueLabelsPlugin = {
             id: 'srCompareValueLabels',
             afterDatasetsDraw: function (chart) {
@@ -298,6 +347,8 @@
                 plugins: {
                     legend: { display: false },
                     tooltip: {
+                        enabled: !textLayer,
+                        external: textLayer ? compareTooltipHtml : undefined,
                         backgroundColor: '#0f172a',
                         titleFont: { weight: '600', size: 13 },
                         bodyFont: { size: 13 },

@@ -41,7 +41,7 @@ class SeoReportContractTest extends TestCase
             'max' => 35900.0,
         ]);
 
-        $this->assertSame(9402, $bill['search_users']);
+        $this->assertSame(9402, $bill['search_visits']);
         $this->assertSame(4060, $bill['counted']);
         $this->assertSame(40600.0, $bill['amount']);
         $this->assertSame(35900.0, $bill['pay']);

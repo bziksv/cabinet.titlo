@@ -476,11 +476,6 @@
                             @if(!empty($settings['confirmed_sources_only'])) checked @endif>
                         <span>{{ __('Confirmed sources only') }}</span>
                     </label>
-                    <label class="cabinet-sr-toggle-row">
-                        <input type="checkbox" name="enable_ai_summary" value="1"
-                            @if(!empty($settings['enable_ai_summary'])) checked @endif>
-                        <span>{{ __('Enable AI summary') }}</span>
-                    </label>
                 </div>
             </details>
 

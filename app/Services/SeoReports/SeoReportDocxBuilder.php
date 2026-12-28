@@ -90,20 +90,6 @@ class SeoReportDocxBuilder
             $paras[] = $this->spacer();
         }
 
-        if ($report->summary_text || !empty($snapshot['insights'])) {
-            $paras[] = $this->p('Резюме и выводы', 'h1');
-            if ($report->summary_text) {
-                foreach ($this->lines((string) $report->summary_text) as $line) {
-                    $paras[] = $this->p(SeoReportMetrikaLabels::localizeText($line));
-                }
-            } else {
-                foreach ((array) ($snapshot['insights'] ?? []) as $b) {
-                    $paras[] = $this->bullet(SeoReportMetrikaLabels::localizeText((string) $b));
-                }
-            }
-            $paras[] = $this->spacer();
-        }
-
         $contractType = SeoReportContract::typeFromSnapshot($snapshot);
         $contractTraffic = $contractType === SeoReportContract::TYPE_TRAFFIC && is_array($snapshot['contract']['traffic'] ?? null)
             ? $snapshot['contract']['traffic'] : null;
@@ -113,9 +99,9 @@ class SeoReportDocxBuilder
             $paras[] = $this->p(SeoReportContract::sectionTitle($contractType), 'h1');
             $paras[] = $this->p(__('SEO report traffic pay rule'));
             $rows = [
-                [__('SEO report search visitors metrika'), $this->num($tb['search_users'] ?? 0)],
+                [__('SEO report search visits metrika'), $this->num($tb['search_visits'] ?? 0)],
                 [__('SEO report traffic baseline'), $this->num($tb['baseline'] ?? 0)],
-                [__('SEO report counted search visitors'), $this->num($tb['counted'] ?? 0)],
+                [__('SEO report counted search visits'), $this->num($tb['counted'] ?? 0)],
                 [__('SEO report traffic rate'), $this->num($tb['rate'] ?? 0, $rateDec) . ' ₽'],
                 [__('SEO report traffic amount'), $this->num($tb['amount'] ?? 0) . ' ₽'],
             ];
@@ -133,36 +119,6 @@ class SeoReportDocxBuilder
                 'max' => __('SEO report traffic reason max'),
             ];
             $paras[] = $this->p($reasons[$tb['reason'] ?? 'rate'] ?? '', 'muted');
-            $paras[] = $this->spacer();
-        }
-
-        $workLog = $contractType === SeoReportContract::TYPE_HOURS && is_array($snapshot['contract']['work_log'] ?? null)
-            ? $snapshot['contract']['work_log'] : [];
-        if ($workLog !== []) {
-            $paras[] = $this->p(SeoReportContract::sectionTitle($contractType), 'h1');
-            $rows = [];
-            foreach ($workLog as $row) {
-                $rows[] = [
-                    (string) ($row['n'] ?? ''),
-                    (string) ($row['title'] ?? ''),
-                    !empty($row['date']) ? date('d.m.Y', strtotime((string) $row['date'])) : '—',
-                    (string) ($row['status_label'] ?? ''),
-                    (string) ($row['assignee'] ?? '—'),
-                    (string) ($row['specialist_comment'] ?? '—'),
-                    !empty($row['needs_client_approval']) ? __('Yes') : __('No'),
-                    (string) ($row['client_comment'] ?? '—'),
-                ];
-            }
-            $paras[] = $this->dataTable([
-                '№',
-                __('SEO report work log task'),
-                __('SEO report work log date'),
-                __('Status'),
-                __('SEO report work log assignee'),
-                __('SEO report work log specialist comment'),
-                __('SEO report work log needs approval'),
-                __('SEO report work log client comment'),
-            ], $rows);
             $paras[] = $this->spacer();
         }
 

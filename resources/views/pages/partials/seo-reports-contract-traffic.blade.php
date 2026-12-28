@@ -17,7 +17,7 @@
         <div class="cabinet-sr-goal-card__why">{{ $reasonText }}</div>
     </div>
     <div class="cabinet-sr-goal-card cabinet-sr-goal-card--green">
-        <div class="cabinet-sr-goal-card__label">{{ __('SEO report counted search visitors') }}</div>
+        <div class="cabinet-sr-goal-card__label">{{ __('SEO report counted search visits') }}</div>
         <div class="cabinet-sr-goal-card__pct">{{ $fmtNum($bill['counted'] ?? 0) }}</div>
         <div class="cabinet-sr-goal-card__meta">{{ $fmtNum($bill['counted'] ?? 0) }} × {{ $fmtNum($bill["rate"] ?? 0, $rateDecimals) }} ₽ = {{ $fmtNum($bill['amount'] ?? 0) }} ₽</div>
     </div>
@@ -25,9 +25,9 @@
 <div class="table-responsive">
     <table class="cabinet-sr-data-table">
         <tbody>
-        <tr><td>{{ __('SEO report search visitors metrika') }}</td><td>{{ $fmtNum($bill['search_users'] ?? 0) }}</td></tr>
+        <tr><td>{{ __('SEO report search visits metrika') }}</td><td>{{ $fmtNum($bill['search_visits'] ?? 0) }}</td></tr>
         <tr><td>{{ __('SEO report traffic baseline') }}</td><td>{{ $fmtNum($bill['baseline'] ?? 0) }}</td></tr>
-        <tr><td>{{ __('SEO report counted search visitors') }}</td><td><b>{{ $fmtNum($bill['counted'] ?? 0) }}</b></td></tr>
+        <tr><td>{{ __('SEO report counted search visits') }}</td><td><b>{{ $fmtNum($bill['counted'] ?? 0) }}</b></td></tr>
         <tr><td>{{ __('SEO report traffic rate') }}</td><td>{{ $fmtNum($bill["rate"] ?? 0, $rateDecimals) }} ₽</td></tr>
         <tr><td>{{ __('SEO report traffic amount') }}</td><td>{{ $fmtNum($bill['amount'] ?? 0) }} ₽</td></tr>
         @if((float) ($bill['min'] ?? 0) > 0)

@@ -5,12 +5,9 @@ namespace App\Services\SeoReports;
 use App\DomainInformation;
 use App\DomainMonitoring;
 use App\ProjectRelevanceHistory;
-use App\SeoChecklist\SeoChecklistActivityLog;
 use App\SeoChecklist\SeoChecklistItem;
-use App\SeoChecklist\SeoChecklistItemNote;
 use App\SeoChecklist\SeoChecklistProject;
 use App\SeoChecklist\SeoChecklistTeamMember;
-use App\SeoReports\SeoReportWorkLog;
 use App\Services\SiteAudit\SiteAuditFindingCopyResolver;
 use App\Services\SiteAudit\SiteAuditFindingPresenter;
 use App\SiteAuditCrawl;
@@ -215,133 +212,6 @@ class SeoReportTitloModulesCollector
                 'open_url' => route('pages.seo-checklist.show', ['id' => $project->id]),
                 'closed' => $work['closed'],
                 'plan' => $work['plan'],
-            ],
-        ];
-    }
-
-    /**
-     * Журнал работ для договора «часы» (см. SeoReportWorkLog).
-     *
-     * @return array{ok:bool,status:string,message?:string,progress:string,data?:array}
-     */
-    public function collectWorkLog(int $userId, string $domain, Carbon $from, Carbon $to): array
-    {
-        try {
-            $project = $this->resolveChecklistProject($userId, $domain);
-        } catch (Throwable $e) {
-            return $this->fail('error', __('Could not load Titlo module data'));
-        }
-        if (!$project) {
-            return $this->fail('not_connected', __('SEO Checklist is not connected'));
-        }
-
-        $start = $from->copy()->startOfDay();
-        $end = $to->copy()->endOfDay();
-        try {
-            $logs = SeoChecklistActivityLog::query()
-                ->where('project_id', (int) $project->id)
-                ->where('type', 'status_change')
-                ->whereNotNull('item_id')
-                ->whereBetween('created_at', [$start, $end])
-                ->orderBy('created_at')
-                ->get(['item_id', 'user_id', 'meta_json', 'created_at']);
-
-            $statusLogs = [];
-            foreach ($logs as $log) {
-                $meta = is_array($log->meta_json) ? $log->meta_json : [];
-                $statusLogs[] = [
-                    'item_id' => (int) $log->item_id,
-                    'to' => (string) ($meta['to'] ?? ''),
-                    'at' => $log->created_at->format('Y-m-d H:i:s'),
-                    'user_id' => (int) $log->user_id,
-                ];
-            }
-
-            $itemIds = array_values(array_unique(array_column($statusLogs, 'item_id')));
-            $items = [];
-            $notesByItem = [];
-            $userIds = array_column($statusLogs, 'user_id');
-            if ($itemIds !== []) {
-                SeoChecklistItem::query()
-                    ->where('project_id', (int) $project->id)
-                    ->whereIn('id', $itemIds)
-                    ->get(['id', 'title', 'assignee_user_id', 'include_in_report'])
-                    ->each(static function (SeoChecklistItem $item) use (&$items, &$userIds) {
-                        $items[(int) $item->id] = [
-                            'title' => (string) $item->title,
-                            'assignee_user_id' => $item->assignee_user_id ? (int) $item->assignee_user_id : null,
-                            'include_in_report' => (bool) $item->include_in_report,
-                        ];
-                        if ($item->assignee_user_id) {
-                            $userIds[] = (int) $item->assignee_user_id;
-                        }
-                    });
-
-                SeoChecklistItemNote::query()
-                    ->whereIn('item_id', array_keys($items) ?: [0])
-                    ->where('created_at', '<=', $end)
-                    ->orderBy('created_at')
-                    ->get(['item_id', 'user_id', 'body', 'created_at'])
-                    ->each(static function (SeoChecklistItemNote $note) use (&$notesByItem) {
-                        $notesByItem[(int) $note->item_id][] = [
-                            'user_id' => (int) $note->user_id,
-                            'body' => (string) $note->body,
-                            'at' => optional($note->created_at)->format('Y-m-d H:i:s') ?? '',
-                        ];
-                    });
-            }
-
-            $staff = array_filter([
-                (int) $project->user_id,
-                (int) $project->owner_user_id,
-                (int) $project->pm_user_id,
-            ]);
-            if ((int) $project->team_id > 0) {
-                $staff = array_merge($staff, SeoChecklistTeamMember::query()
-                    ->where('team_id', (int) $project->team_id)
-                    ->pluck('user_id')
-                    ->map(static function ($id) {
-                        return (int) $id;
-                    })
-                    ->all());
-            }
-
-            $userNames = [];
-            $userIds = array_values(array_unique(array_filter($userIds)));
-            if ($userIds !== []) {
-                User::query()
-                    ->whereIn('id', $userIds)
-                    ->get(['id', 'name', 'last_name', 'email'])
-                    ->each(static function (User $user) use (&$userNames) {
-                        $name = trim(($user->name ?? '') . ' ' . ($user->last_name ?? ''));
-                        $userNames[(int) $user->id] = $name !== '' ? $name : (string) $user->email;
-                    });
-            }
-        } catch (Throwable $e) {
-            return $this->fail('error', __('Could not load Titlo module data'));
-        }
-
-        $rows = SeoReportWorkLog::build(
-            $statusLogs,
-            $items,
-            $notesByItem,
-            array_values(array_unique($staff)),
-            $userNames,
-            $start->format('Y-m-d')
-        );
-
-        if ($rows === []) {
-            return $this->fail('empty', __('SEO report work log empty'));
-        }
-
-        return [
-            'ok' => true,
-            'status' => 'ok',
-            'progress' => 'ok',
-            'data' => [
-                'project_id' => (int) $project->id,
-                'open_url' => route('pages.seo-checklist.show', ['id' => $project->id]),
-                'rows' => $rows,
             ],
         ];
     }

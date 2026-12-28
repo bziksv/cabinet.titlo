@@ -367,23 +367,8 @@ class SeoReportGeneratorService
                 // Главный документ договора: считаем всегда, даже если блок выключен в шаблоне.
                 $sectionStates['billing'] = $this->collectTrafficBilling($project, $report, $contract, $snapshot);
             } elseif ($contract['type'] === SeoReportContract::TYPE_HOURS) {
-                $log = $report->period_from && $report->period_to
-                    ? $this->titloModules->collectWorkLog(
-                        (int) $project->user_id,
-                        (string) $project->domain,
-                        $report->period_from,
-                        $report->period_to
-                    )
-                    : ['ok' => false, 'status' => SeoReportSectionRegistry::SOURCE_STATUS_ERROR, 'message' => __('Invalid period')];
-                if (!empty($log['ok'])) {
-                    $snapshot['contract']['work_log'] = $log['data']['rows'];
-                    $snapshot['contract']['work_log_url'] = $log['data']['open_url'];
-                }
-                $sectionStates['billing'] = [
-                    'enabled' => true,
-                    'source_status' => !empty($log['ok']) ? SeoReportSectionRegistry::SOURCE_STATUS_OK : (string) $log['status'],
-                    'message' => $log['message'] ?? null,
-                ];
+                // По часам блока оплаты нет: работы показывают «Выполненные работы» и план из чеклиста.
+                unset($sectionStates['billing']);
             } elseif (!empty($toggles['billing'])) {
                 $billing = is_array($snapshot['positions']['billing'] ?? null)
                     ? $snapshot['positions']['billing']
@@ -454,10 +439,6 @@ class SeoReportGeneratorService
                 $snapshot['traffic']['auto_comment'] = $trafficComment;
             }
 
-            if (!empty($settings['enable_ai_summary'])) {
-                $snapshot['ai_summary'] = $this->insights->aiNarrative($snapshot);
-            }
-
             $snapshot['cover']['compare_baseline'] = [
                 'label' => $snapshot['cover']['compare_label'] ?? null,
                 'reason' => ($report->compare_from && $report->compare_to)
@@ -470,16 +451,6 @@ class SeoReportGeneratorService
                 'monitoring' => $snapshot['positions']['data_as_of'] ?? null,
                 'conversions' => !empty($snapshot['conversions']) ? Carbon::now()->toIso8601String() : null,
             ];
-
-            if (trim((string) $report->summary_text) === '') {
-                if (!empty($snapshot['ai_summary'])) {
-                    $report->summary_text = (string) $snapshot['ai_summary'];
-                } elseif ($snapshot['insights'] !== []) {
-                    $report->summary_text = implode("\n", array_map(static function ($b) {
-                        return '• ' . $b;
-                    }, $snapshot['insights']));
-                }
-            }
 
             // «Выполненные работы» / «План работ»: задачи из SEO-чеклиста + ручной текст менеджера (в UI отдельно).
             if (!empty($toggles['work_done']) || !empty($toggles['work_plan'])) {
@@ -561,8 +532,8 @@ class SeoReportGeneratorService
             return $state(SeoReportSectionRegistry::SOURCE_STATUS_EMPTY, __('SEO report traffic terms missing'));
         }
 
-        $users = $snapshot['traffic']['search']['kpis']['users']['value'] ?? null;
-        if ($users === null) {
+        $visits = $snapshot['traffic']['search']['kpis']['visits']['value'] ?? null;
+        if ($visits === null) {
             $counterId = (int) $project->metrika_counter_id;
             $userId = (int) $project->user_id;
             if ($counterId < 1 || !$this->metrika->isConnected($userId)) {
@@ -581,11 +552,11 @@ class SeoReportGeneratorService
             if ($totals === null) {
                 return $state(SeoReportSectionRegistry::SOURCE_STATUS_ERROR, __('Could not load Metrika stats'));
             }
-            $users = $totals['users'] ?? 0;
+            $visits = $totals['visits'] ?? 0;
         }
 
         $snapshot['contract']['traffic'] = SeoReportContract::trafficBilling(
-            (int) round((float) $users),
+            (int) round((float) $visits),
             $contract['traffic']
         ) + [
             'period_from' => optional($report->period_from)->format('Y-m-d'),
@@ -1888,7 +1859,7 @@ class SeoReportGeneratorService
                 'key' => 'billing',
                 'label' => __('SEO report traffic pay due'),
                 'value' => number_format((float) $trafficBill['pay'], 0, ',', ' ') . ' ₽',
-                'delta' => number_format((int) $trafficBill['counted'], 0, ',', ' ') . ' ' . __('SEO report counted visitors short'),
+                'delta' => number_format((int) $trafficBill['counted'], 0, ',', ' ') . ' ' . __('SEO report counted visits short'),
                 'delta_class' => '',
             ]);
         }

@@ -1266,7 +1266,6 @@ class SeoReportsController extends Controller
                 ->with('error', __('Report not found'));
         }
 
-        $report->summary_text = trim((string) $request->input('summary_text', '')) ?: null;
         $report->work_done_text = trim((string) $request->input('work_done_text', '')) ?: null;
         $report->work_plan_text = trim((string) $request->input('work_plan_text', '')) ?: null;
         $report->include_audit_pages = $request->boolean('include_audit_pages');

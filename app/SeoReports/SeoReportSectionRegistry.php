@@ -40,16 +40,6 @@ class SeoReportSectionRegistry
                 'default' => true,
                 'mvp' => true,
             ],
-            'summary' => [
-                'title' => 'Резюме и выводы',
-                'hint' => 'Короткий текст для клиента: что выросло, что упало, главный фокус месяца.',
-                'origin' => 'Текст менеджера',
-                'origin_kind' => 'manual',
-                'group' => 'core',
-                'source' => 'manual',
-                'default' => true,
-                'mvp' => true,
-            ],
             'billing' => [
                 'title' => 'Оплата за ТОП-10',
                 'hint' => 'Начисление за дни в ТОП-10 Яндекса: ставка запроса и лимит месяца.',
@@ -349,7 +339,6 @@ class SeoReportSectionRegistry
     {
         $preferred = [
             'cover',
-            'summary',
             'billing',
             'kpi_goals',
             'positions',
@@ -400,7 +389,7 @@ class SeoReportSectionRegistry
         }
         $stored = array_values(array_filter(array_map('strval', $stored)));
         $legacyDefault = [
-            'cover', 'summary', 'kpi_goals', 'traffic', 'positions', 'work_done', 'work_plan',
+            'cover', 'kpi_goals', 'traffic', 'positions', 'work_done', 'work_plan',
             'gsc', 'webmaster', 'conversions', 'direct', 'google_ads', 'vk_ads', 'vk_smm',
             'ecommerce', 'calls', 'titlo_audit', 'titlo_checklist', 'titlo_relevance',
             'titlo_uptime', 'insights',
@@ -425,9 +414,9 @@ class SeoReportSectionRegistry
                 continue;
             }
             if ($key === 'billing') {
-                $summaryAt = array_search('summary', $out, true);
-                if ($summaryAt !== false) {
-                    array_splice($out, $summaryAt + 1, 0, ['billing']);
+                $coverAt = array_search('cover', $out, true);
+                if ($coverAt !== false) {
+                    array_splice($out, $coverAt + 1, 0, ['billing']);
                     continue;
                 }
             }

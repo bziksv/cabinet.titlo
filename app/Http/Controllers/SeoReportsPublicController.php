@@ -310,7 +310,7 @@ class SeoReportsPublicController extends Controller
             if (!$meta) {
                 continue;
             }
-            if ($lite && !in_array($key, ['cover', 'summary', 'kpi_goals', 'insights'], true)) {
+            if ($lite && !in_array($key, ['cover', 'kpi_goals', 'insights'], true)) {
                 continue;
             }
             $state = isset($states[$key]) && is_array($states[$key]) ? $states[$key] : [];

@@ -334,10 +334,6 @@
                     </select>
                 </div>
                 <div class="mb-2">
-                    <label class="form-label small">{{ __('Report summary') }}</label>
-                    <textarea class="form-control form-control-sm" name="summary_text" rows="4" data-sr-text="summary">{{ old('summary_text', $report->summary_text) }}</textarea>
-                </div>
-                <div class="mb-2">
                     <label class="form-label small">{{ __('Work done') }}</label>
                     <div class="cabinet-sr-phrases mb-1" data-sr-phrases="work_done">
                         @foreach(($phraseLibrary['work_done'] ?? []) as $phrase)

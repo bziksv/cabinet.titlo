@@ -86,21 +86,21 @@ final class SeoReportContract
     }
 
     /**
-     * Учитываемые = посетители из поиска − неучитываемый трафик (не ниже 0);
+     * Учитываемые = визиты из поиска − неучитываемый трафик (не ниже 0);
      * к оплате = учитываемые × ставка, но не ниже минимума и не выше потолка (0 — без ограничения).
      *
      * @param array{baseline:int,rate:float,min:float,max:float} $terms
-     * @return array{search_users:int,baseline:int,counted:int,rate:float,amount:float,min:float,max:float,pay:float,reason:string}
+     * @return array{search_visits:int,baseline:int,counted:int,rate:float,amount:float,min:float,max:float,pay:float,reason:string}
      */
-    public static function trafficBilling(int $searchUsers, array $terms): array
+    public static function trafficBilling(int $searchVisits, array $terms): array
     {
-        $searchUsers = max(0, $searchUsers);
+        $searchVisits = max(0, $searchVisits);
         $baseline = max(0, (int) ($terms['baseline'] ?? 0));
         $rate = max(0.0, (float) ($terms['rate'] ?? 0));
         $min = max(0.0, (float) ($terms['min'] ?? 0));
         $max = max(0.0, (float) ($terms['max'] ?? 0));
 
-        $counted = max(0, $searchUsers - $baseline);
+        $counted = max(0, $searchVisits - $baseline);
         $amount = round($counted * $rate, 2);
         $pay = $amount;
         $reason = 'rate';
@@ -114,7 +114,7 @@ final class SeoReportContract
         }
 
         return [
-            'search_users' => $searchUsers,
+            'search_visits' => $searchVisits,
             'baseline' => $baseline,
             'counted' => $counted,
             'rate' => $rate,
@@ -141,8 +141,8 @@ final class SeoReportContract
     {
         $map = [
             self::TYPE_POSITIONS => 'Оплата за дни запросов в ТОП-10 по ставкам из мониторинга, с лимитом месяца.',
-            self::TYPE_TRAFFIC => 'Оплата за посетителей из поиска по Метрике сверх неучитываемого трафика.',
-            self::TYPE_HOURS => 'Журнал работ за месяц из чеклиста проекта, без часов и сумм.',
+            self::TYPE_TRAFFIC => 'Оплата за визиты из поиска по Метрике сверх неучитываемого трафика.',
+            self::TYPE_HOURS => 'Без блока оплаты: в отчёте выполненные работы и план из чеклиста проекта.',
         ];
 
         return $map[self::normalizeType($type)];
@@ -154,7 +154,7 @@ final class SeoReportContract
         $map = [
             self::TYPE_POSITIONS => 'Оплата за ТОП-10',
             self::TYPE_TRAFFIC => 'Оплата за трафик из поиска',
-            self::TYPE_HOURS => 'Журнал работ',
+            self::TYPE_HOURS => '',
         ];
 
         return $map[self::normalizeType($type)];
@@ -182,8 +182,7 @@ final class SeoReportContract
             return is_array($snapshot['contract']['traffic'] ?? null);
         }
         if ($type === self::TYPE_HOURS) {
-            return is_array($snapshot['contract']['work_log'] ?? null)
-                && $snapshot['contract']['work_log'] !== [];
+            return false;
         }
 
         return is_array($snapshot['positions']['billing'] ?? null);

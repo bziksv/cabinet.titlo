@@ -51,7 +51,7 @@
         if ($key === 'cover') {
             continue;
         }
-        if ($key === 'billing' && !$contractHasBilling) {
+        if ($key === 'billing' && ($contractType === \App\SeoReports\SeoReportContract::TYPE_HOURS || !$contractHasBilling)) {
             continue;
         }
         if (!$isLite && in_array($key, $legacyClientSections, true)) {
@@ -340,6 +340,9 @@
             if ($key === 'cover') {
                 continue;
             }
+            if ($key === 'billing' && $contractType === \App\SeoReports\SeoReportContract::TYPE_HOURS) {
+                continue;
+            }
             if ($key === 'billing' && !$contractHasBilling && ($isPublic || $isLite)) {
                 continue;
             }
@@ -359,18 +362,13 @@
             }
             $showDead = !$isPublic && $enabled && !$clientVisible;
             $hiddenClient = !$isPublic && !$clientVisible;
-            if ($confirmedOnly && $isPublic && in_array($key, ['summary', 'work_done', 'work_plan'], true)) {
-                $textField = $key === 'summary' ? $report->summary_text
-                    : ($key === 'work_done' ? $report->work_done_text : $report->work_plan_text);
+            if ($confirmedOnly && $isPublic && in_array($key, ['work_done', 'work_plan'], true)) {
+                $textField = $key === 'work_done' ? $report->work_done_text : $report->work_plan_text;
                 $checklistItems = is_array($snapshot[$key]['from_checklist'] ?? null)
                     ? $snapshot[$key]['from_checklist']
                     : [];
                 $hasChecklist = $checklistItems !== [];
-                if ($key === 'summary') {
-                    if (trim((string) $textField) === '' && empty($insights) && empty($snapshot['recommendations'])) {
-                        continue;
-                    }
-                } elseif (trim((string) $textField) === '' && !$hasChecklist) {
+                if (trim((string) $textField) === '' && !$hasChecklist) {
                     continue;
                 }
             }
@@ -402,8 +400,6 @@
                 </p>
             @elseif($key === 'billing' && $contractType === \App\SeoReports\SeoReportContract::TYPE_TRAFFIC && $contractHasBilling)
                 @include('pages.partials.seo-reports-contract-traffic', ['bill' => $contractSnap['traffic'], 'fmtNum' => $fmtNum])
-            @elseif($key === 'billing' && $contractType === \App\SeoReports\SeoReportContract::TYPE_HOURS && $contractHasBilling)
-                @include('pages.partials.seo-reports-contract-work-log', ['rows' => $contractSnap['work_log']])
             @elseif($key === 'billing' && !empty($positions['billing']))
                 @php
                     $bill = $positions['billing'];
@@ -446,18 +442,6 @@
                     <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Average per day') }}</div><div class="cabinet-sr-kpi__value">{{ $fmtNum($bill['avg_day'] ?? 0) }} ₽</div><div class="cabinet-sr-kpi__delta">{{ $cover['period_label'] ?? '' }}</div></div>
                     <div class="cabinet-sr-kpi"><div class="cabinet-sr-kpi__label">{{ __('Month limit') }}</div><div class="cabinet-sr-kpi__value">{{ $fmtNum($billBudget) }} ₽</div><div class="cabinet-sr-kpi__delta">{{ __('Maximum amount for the month') }}</div></div>
                 </div>
-            @elseif($key === 'summary')
-                @if($report->summary_text)
-                    <div class="cabinet-sr-prose">{!! nl2br(e(\App\SeoReports\SeoReportMetrikaLabels::localizeText((string) $report->summary_text))) !!}</div>
-                @elseif(!empty($insights))
-                    <ul class="cabinet-sr-bullets">
-                        @foreach($insights as $b)
-                            <li>{{ \App\SeoReports\SeoReportMetrikaLabels::localizeText((string) $b) }}</li>
-                        @endforeach
-                    </ul>
-                @else
-                    <p class="small text-secondary mb-0">{{ __('Placeholder: manual content will appear here') }}</p>
-                @endif
             @elseif($key === 'traffic' && is_array($traffic))
                 @php
                     $trafficMode = (string) ($traffic['mode'] ?? 'all');
