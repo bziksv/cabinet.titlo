@@ -412,6 +412,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('checklist', 'SeoChecklistController@index')->name('pages.seo-checklist')->middleware('permission:SEO Checklist');
     Route::post('checklist', 'SeoChecklistController@store')->name('pages.seo-checklist.store')->middleware('permission:SEO Checklist');
     Route::get('checklist/my-tasks', 'SeoChecklistController@myTasks')->name('pages.seo-checklist.my-tasks')->middleware('permission:SEO Checklist');
+    Route::get('checklist/plan-items/{itemId}/panels', 'SeoChecklistController@planItemPanels')->name('pages.seo-checklist.plan-item.panels')->middleware('permission:SEO Checklist')->where('itemId', '[0-9]+');
     Route::get('checklist/review', 'SeoChecklistController@reviewQueue')->name('pages.seo-checklist.review')->middleware('permission:SEO Checklist');
     Route::get('checklist/chronicle', 'SeoChecklistController@chronicle')->name('pages.seo-checklist.chronicle')->middleware('permission:SEO Checklist');
     Route::post('checklist/chronicle/read', 'SeoChecklistController@markChronicleNotesRead')->name('pages.seo-checklist.chronicle.read')->middleware('permission:SEO Checklist');

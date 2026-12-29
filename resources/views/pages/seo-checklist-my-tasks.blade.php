@@ -29,6 +29,7 @@
          data-plan-visual="v2"
          data-sc-hub="my-tasks"
          data-csrf="{{ csrf_token() }}"
+         data-panels-url-template="{{ url('/checklist/plan-items/__ITEM__/panels') }}"
          data-status-url-template="{{ url('/checklist/__PROJECT__/items/__ID__/status') }}"
          data-note-url-template="{{ url('/checklist/__PROJECT__/items/__ID__/notes') }}"
          data-subtask-url-template="{{ url('/checklist/__PROJECT__/items/__ID__/subtasks') }}"
@@ -239,6 +240,12 @@
                         </button>
                     </div>
 
+                    @php
+                        $scSvc = app(\App\Services\SeoChecklist\SeoChecklistService::class);
+                        $scAuthId = (int) auth()->id();
+                        $scPermsByProject = [];
+                        ob_start();
+                    @endphp
                     <div class="cabinet-sc-plan">
                         @foreach($planSections as $group)
                             @php $items = $group['items'] ?? collect(); @endphp
@@ -254,19 +261,25 @@
                                 </header>
                                 <ul class="cabinet-sc-plan__list">
                                     @foreach($items as $item)
+                                        @php
+                                            $scPid = (int) $item->project_id;
+                                            if (!isset($scPermsByProject[$scPid])) {
+                                                $scPermsByProject[$scPid] = $item->project
+                                                    ? [
+                                                        'approve' => $scSvc->canApproveReview($item->project, $scAuthId),
+                                                        'manage' => $scSvc->canManageProject($item->project, $scAuthId),
+                                                    ]
+                                                    : ['approve' => false, 'manage' => false];
+                                            }
+                                        @endphp
                                         @include('pages.partials.seo-checklist-plan-item', [
                                             'item' => $item,
                                             'roleLabels' => $roleLabels,
                                             'statusLabels' => $statusLabels,
-                                            'myRolesOnProject' => ($membershipRolesByProject ?? [])[(int) $item->project_id] ?? [],
-                                            'canApprove' => $item->project
-                                                ? app(\App\Services\SeoChecklist\SeoChecklistService::class)
-                                                    ->canApproveReview($item->project, (int) auth()->id())
-                                                : false,
-                                            'canManage' => $item->project
-                                                ? app(\App\Services\SeoChecklist\SeoChecklistService::class)
-                                                    ->canManageProject($item->project, (int) auth()->id())
-                                                : false,
+                                            'myRolesOnProject' => ($membershipRolesByProject ?? [])[$scPid] ?? [],
+                                            'canApprove' => $scPermsByProject[$scPid]['approve'],
+                                            'canManage' => $scPermsByProject[$scPid]['manage'],
+                                            'lazyPanels' => true,
                                         ])
                                     @endforeach
                                 </ul>
@@ -334,6 +347,21 @@
                             </section>
                         @endforeach
                     </div>
+                    @php
+                        $scPlanHtml = (string) ob_get_clean();
+                        $scKeep = [];
+                        $scPacked = preg_replace_callback('/<(textarea|pre)\b.*?<\/\1>/is', function ($m) use (&$scKeep) {
+                            $scKeep[] = $m[0];
+                            return "\x01" . (count($scKeep) - 1) . "\x01";
+                        }, $scPlanHtml);
+                        if ($scPacked !== null) {
+                            $scPacked = preg_replace('/>\s+</', '> <', preg_replace('/\s*\n\s*/', "\n", $scPacked) ?? $scPacked) ?? $scPacked;
+                            $scPlanHtml = preg_replace_callback('/\x01(\d+)\x01/', function ($m) use ($scKeep) {
+                                return $scKeep[(int) $m[1]];
+                            }, $scPacked) ?? $scPlanHtml;
+                        }
+                        echo $scPlanHtml;
+                    @endphp
                 </div>
             </div>
         @endif
@@ -368,12 +396,14 @@
                 }
 
                 var stagesMap = @json($projectStagesMap);
-                var taskTitlesMap = @json($projectTaskTitlesMap ?? []);
+                var projectTemplateMap = @json((object) ($projectTemplateMap ?? []));
+                var templateTaskTitlesMap = @json((object) ($templateTaskTitlesMap ?? []));
                 var $title = jQuery('[data-sc-task-title]');
                 var draftKey = 'cabinet-sc-my-task-context';
                 function syncTaskTitles() {
                     var typed = $title.val() || '';
-                    var titles = (taskTitlesMap[String($proj.val())] || {})[String($stage.val())] || [];
+                    var tplId = projectTemplateMap[String($proj.val())];
+                    var titles = (templateTaskTitlesMap[String(tplId)] || {})[String($stage.val())] || [];
                     $title.empty().append(jQuery('<option>').val('').text(''));
                     titles.forEach(function (title) { $title.append(jQuery('<option>').val(title).text(title)); });
                     if (typed && titles.indexOf(typed) < 0) $title.append(jQuery('<option>').val(typed).text(typed));

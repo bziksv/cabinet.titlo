@@ -579,7 +579,57 @@ class SeoChecklistService
      *   groups:array<string, array{key:string,title:string,items:\Illuminate\Support\Collection}>
      * }
      */
-    public function workPlanForUser(int $userId, int $horizonDays = 21, int $limit = 120): array
+    /**
+     * Только счётчик «Мои задачи» для меню — без заметок, подзадач и выполненных.
+     */
+    public function workPlanCountForUser(int $userId): int
+    {
+        return (int) ($this->workPlanForUser($userId, 21, 120, true)['count'] ?? 0);
+    }
+
+    /**
+     * Связи задачи плана для полного рендера карточки (заметки, подзадачи, таймеры).
+     *
+     * @return array<int|string, mixed>
+     */
+    public function workPlanItemRelations(int $userId): array
+    {
+        return [
+            'project:id,domain,title,template_id,user_id,owner_user_id,pm_user_id,team_id,status',
+            'project.template:id,title,code',
+            'createdByUser',
+            'doneByUser',
+            'notes' => function ($q) use ($userId) {
+                $q->orderByDesc('id')->with(['user', 'attachments', 'revisions.user']);
+                if (SeoChecklistNoteRead::tableReady()) {
+                    $q->with([
+                        'reads' => function ($rq) use ($userId) {
+                            $rq->where('user_id', $userId);
+                        },
+                    ]);
+                }
+            },
+            'children' => function ($q) use ($userId) {
+                $q->orderBy('sort')->orderBy('id')
+                    ->with([
+                        'createdByUser',
+                        'doneByUser',
+                        'assigneeUser',
+                        'notes.user',
+                        'notes.attachments',
+                        'notes.revisions.user',
+                        'timeLogs' => function ($tq) use ($userId) {
+                            $tq->where('user_id', $userId)->whereNull('ended_at')->orderByDesc('id');
+                        },
+                    ]);
+            },
+            'timeLogs' => function ($q) use ($userId) {
+                $q->where('user_id', $userId)->whereNull('ended_at')->orderByDesc('id');
+            },
+        ];
+    }
+
+    public function workPlanForUser(int $userId, int $horizonDays = 21, int $limit = 120, bool $countOnly = false): array
     {
         $emptyGroups = $this->emptyWorkPlanGroups();
         $empty = [
@@ -618,40 +668,10 @@ class SeoChecklistService
         $query = SeoChecklistItem::query()
             ->whereIn('project_id', $projectIds)
             ->whereNull('parent_id')
-            ->whereIn('status', SeoChecklistItem::OPEN_STATUSES)
-            ->with([
-                'project:id,domain,title,template_id,user_id,owner_user_id,pm_user_id,team_id,status',
-                'project.template:id,title,code',
-                'createdByUser',
-                'doneByUser',
-                'notes' => function ($q) use ($userId) {
-                    $q->orderByDesc('id')->with(['user', 'attachments', 'revisions.user']);
-                    if (SeoChecklistNoteRead::tableReady()) {
-                        $q->with([
-                            'reads' => function ($rq) use ($userId) {
-                                $rq->where('user_id', $userId);
-                            },
-                        ]);
-                    }
-                },
-                'children' => function ($q) use ($userId) {
-                    $q->orderBy('sort')->orderBy('id')
-                        ->with([
-                            'createdByUser',
-                            'doneByUser',
-                            'assigneeUser',
-                            'notes.user',
-                            'notes.attachments',
-                            'notes.revisions.user',
-                            'timeLogs' => function ($tq) use ($userId) {
-                                $tq->where('user_id', $userId)->whereNull('ended_at')->orderByDesc('id');
-                            },
-                        ]);
-                },
-                'timeLogs' => function ($q) use ($userId) {
-                    $q->where('user_id', $userId)->whereNull('ended_at')->orderByDesc('id');
-                },
-            ]);
+            ->whereIn('status', SeoChecklistItem::OPEN_STATUSES);
+        if (!$countOnly) {
+            $query->with($this->workPlanItemRelations($userId));
+        }
 
         if ($hasDue) {
             $query->where(function ($q) use ($horizon) {
@@ -689,6 +709,33 @@ class SeoChecklistService
                 $rolesByProject[(int) $item->project_id] ?? []
             );
         })->values();
+
+        if ($countOnly) {
+            $count = 0;
+            $byGroup = ['overdue' => 0, 'today' => 0, 'tomorrow' => 0, 'week' => 0];
+            $today = now()->startOfDay();
+            $tomorrow = now()->addDay()->startOfDay();
+            $weekEnd = now()->addDays(7)->endOfDay();
+            foreach ($mine as $item) {
+                if (!$hasDue || !$item->due_at) {
+                    continue;
+                }
+                if ($item->isOverdue()) {
+                    $byGroup['overdue']++;
+                } elseif ($item->due_at->isSameDay($today)) {
+                    $byGroup['today']++;
+                } elseif ($item->due_at->isSameDay($tomorrow)) {
+                    $byGroup['tomorrow']++;
+                } elseif ($item->due_at->lte($weekEnd)) {
+                    $byGroup['week']++;
+                }
+            }
+            foreach ($byGroup as $key => $n) {
+                $count += $key === 'overdue' ? $n : min($n, $limit);
+            }
+
+            return array_merge($empty, ['count' => $count, 'membership_roles' => $membershipRolesByProject]);
+        }
 
         $doneItems = $this->recentDoneWorkPlanItems($projectIds, $rolesByProject, $userId, 120);
 

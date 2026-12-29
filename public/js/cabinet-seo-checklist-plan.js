@@ -9,6 +9,7 @@
     var subtaskReorderTpl = root.getAttribute('data-subtask-reorder-url-template') || '';
     var updateTpl = root.getAttribute('data-update-url-template') || '';
     var markReadUrl = root.getAttribute('data-mark-read-url') || '';
+    var panelsTpl = root.getAttribute('data-panels-url-template') || '';
     var markUnreadUrl = root.getAttribute('data-mark-unread-url') || '';
     var timerStartTpl = root.getAttribute('data-timer-start-url-template') || '';
     var timerStopTpl = root.getAttribute('data-timer-stop-url-template') || '';
@@ -905,7 +906,67 @@
             });
     }
 
+    function syncLoadedNotesUnread(itemEl) {
+        var remain = parseIdList(itemEl.getAttribute('data-unread-note-ids'));
+        var unreadBar = itemEl.querySelector('[data-sc-notes-unread-bar]');
+        if (unreadBar) unreadBar.classList.toggle('d-none', remain.length < 1);
+        itemEl.querySelectorAll('.cabinet-sc-notes-list li[data-note-id].is-unread').forEach(function (li) {
+            var id = parseInt(li.getAttribute('data-note-id') || '0', 10) || 0;
+            if (remain.indexOf(id) !== -1) return;
+            li.classList.remove('is-unread');
+            li.removeAttribute('data-sc-note-unread');
+            var badge = li.querySelector('.cabinet-sc-notes-list__unread-badge');
+            if (badge) badge.remove();
+            setNoteSideAction(li, 'unread');
+        });
+    }
+
+    function loadLazyPanels(itemEl) {
+        if (itemEl.__scPanels) return itemEl.__scPanels;
+        var id = itemEl.getAttribute('data-id') || '';
+        itemEl.__scPanels = fetch(panelsTpl.replace('__ITEM__', encodeURIComponent(id)), {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' }
+        }).then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.text();
+        }).then(function (html) {
+            var tpl = document.createElement('template');
+            tpl.innerHTML = html.trim();
+            var fresh = tpl.content.querySelector('[data-sc-plan-item]');
+            itemEl.querySelectorAll('[data-sc-lazy-panel]').forEach(function (box) {
+                var sel = box.hasAttribute('data-sc-notes') ? '[data-sc-notes]'
+                    : (box.hasAttribute('data-sc-info') ? '[data-sc-info]' : '[data-sc-plan-sub-form]');
+                var next = fresh ? fresh.querySelector(sel) : null;
+                if (next) box.innerHTML = next.innerHTML;
+                box.removeAttribute('data-sc-lazy-panel');
+            });
+            syncLoadedNotesUnread(itemEl);
+        }).catch(function (err) {
+            itemEl.__scPanels = null;
+            throw err;
+        });
+        return itemEl.__scPanels;
+    }
+
     root.addEventListener('click', function (e) {
+        var lazyToggle = panelsTpl
+            ? e.target.closest('[data-sc-toggle-notes], [data-sc-toggle-info], [data-sc-toggle-sub-form]')
+            : null;
+        var lazyItem = lazyToggle ? lazyToggle.closest('[data-sc-plan-item]') : null;
+        if (lazyItem && lazyItem.querySelector('[data-sc-lazy-panel]')) {
+            e.preventDefault();
+            if (lazyToggle.classList.contains('is-loading')) return;
+            lazyToggle.classList.add('is-loading');
+            loadLazyPanels(lazyItem).then(function () {
+                lazyToggle.classList.remove('is-loading');
+                lazyToggle.click();
+            }, function () {
+                lazyToggle.classList.remove('is-loading');
+            });
+            return;
+        }
+
         var timerBtn = e.target.closest('[data-sc-timer]');
         if (timerBtn) {
             e.preventDefault();

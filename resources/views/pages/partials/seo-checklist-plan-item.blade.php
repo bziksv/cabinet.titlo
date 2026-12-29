@@ -10,6 +10,7 @@
         ? route('pages.seo-checklist.show', ['id' => $project->id]) . '#sc-item-' . $item->id
         : route('pages.seo-checklist');
     $canApprove = !empty($canApprove);
+    $lazyPanels = !empty($lazyPanels);
     $canManage = !empty($canManage);
     $authId = (int) auth()->id();
     $notesCount = $item->relationLoaded('notes') ? $item->notes->count() : 0;
@@ -215,7 +216,9 @@
                     </div>
                 </div>
             </div>
-            @if($hasInfo)
+            @if($hasInfo && $lazyPanels)
+                <div class="cabinet-sc-plan__info d-none" data-sc-info data-sc-lazy-panel></div>
+            @elseif($hasInfo)
                 <div class="cabinet-sc-plan__info d-none" data-sc-info>
                     @if($helpText !== '')
                         <p class="cabinet-sc-plan__info-help">{{ $helpText }}</p>
@@ -296,6 +299,9 @@
             </a>
         </div>
     </div>
+    @if($lazyPanels)
+    <div class="cabinet-sc-task__notes cabinet-sc-plan__notes d-none" data-sc-notes data-sc-lazy-panel></div>
+    @else
     <div class="cabinet-sc-task__notes cabinet-sc-plan__notes d-none" data-sc-notes>
         <div class="cabinet-sc-plan__notes-unread @if($unreadNotesCount < 1) d-none @endif" data-sc-notes-unread-bar>
             <button type="button"
@@ -327,6 +333,7 @@
             </div>
         @endif
     </div>
+    @endif
     <div class="cabinet-sc-plan__block-msg" data-sc-status-block hidden role="alert"></div>
     @php
         $children = $item->relationLoaded('children') ? $item->children : collect();
@@ -475,7 +482,9 @@
                     </li>
                 @endforeach
             </ul>
-            @if($canAddSubs)
+            @if($canAddSubs && $lazyPanels)
+                <div class="cabinet-sc-subtask-form cabinet-sc-plan__sub-form d-none" data-sc-plan-sub-form data-sc-lazy-panel></div>
+            @elseif($canAddSubs)
                 <div class="cabinet-sc-subtask-form cabinet-sc-plan__sub-form d-none" data-sc-plan-sub-form>
                     <input type="text"
                            class="cabinet-sc-subtask-form__input"

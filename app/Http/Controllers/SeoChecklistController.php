@@ -88,7 +88,7 @@ class SeoChecklistController extends Controller
             $accessKinds[(int) $project->id] = $this->service->accessKind($project, $userId);
         }
 
-        $workPlan = $this->service->workPlanForUser($userId);
+        $workPlan = ['count' => $this->service->workPlanCountForUser($userId)];
         $chronicle = $this->service->chronicleForUser($userId, null, null, true, 1);
 
         return view('pages.seo-checklist', [
@@ -136,7 +136,8 @@ class SeoChecklistController extends Controller
         })->values();
 
         $projectStagesMap = [];
-        $projectTaskTitlesMap = [];
+        $projectTemplateMap = [];
+        $templateTaskTitlesMap = [];
         foreach ($manageableProjects as $proj) {
             $stagesMeta = $this->service->resolveTemplateStages($proj->template);
             $list = [];
@@ -147,7 +148,11 @@ class SeoChecklistController extends Controller
                 ];
             }
             $projectStagesMap[(int) $proj->id] = $list;
-            $projectTaskTitlesMap[(int) $proj->id] = \App\Support\ChecklistTaskSuggestions::forTemplate($proj->template);
+            $tplId = (int) $proj->template_id;
+            $projectTemplateMap[(int) $proj->id] = $tplId;
+            if (!array_key_exists($tplId, $templateTaskTitlesMap)) {
+                $templateTaskTitlesMap[$tplId] = \App\Support\ChecklistTaskSuggestions::forTemplate($proj->template);
+            }
         }
 
         return view('pages.seo-checklist-my-tasks', [
@@ -155,7 +160,8 @@ class SeoChecklistController extends Controller
             'filterProjects' => $activeProjects,
             'manageableProjects' => $manageableProjects,
             'projectStagesMap' => $projectStagesMap,
-            'projectTaskTitlesMap' => $projectTaskTitlesMap,
+            'projectTemplateMap' => $projectTemplateMap,
+            'templateTaskTitlesMap' => $templateTaskTitlesMap,
             'membershipRolesByProject' => $plan['membership_roles'] ?? [],
             'roleLabels' => $this->roleLabels(),
             'statusLabels' => $this->statusLabels(),
@@ -166,6 +172,33 @@ class SeoChecklistController extends Controller
             'reviewCount' => $this->service->reviewQueueCountForUser($userId),
             'showReviewTab' => $this->service->canSeeReviewQueue($userId),
             'unreadNotesCount' => (int) ($chronicle['unread_count'] ?? 0),
+        ]);
+    }
+
+    /**
+     * Полная карточка задачи плана: «Мои задачи» подгружают заметки, инфо и форму подзадачи по клику.
+     */
+    public function planItemPanels(int $itemId): Response
+    {
+        $userId = (int) Auth::id();
+        $item = SeoChecklistItem::query()
+            ->whereNull('parent_id')
+            ->with($this->service->workPlanItemRelations($userId))
+            ->find($itemId);
+        $project = $item ? $this->service->findAccessibleProject($userId, (int) $item->project_id) : null;
+        if (!$item || !$project) {
+            abort(404);
+        }
+        $this->service->attachStatusAuditLabels(collect([$item]));
+
+        return response()->view('pages.partials.seo-checklist-plan-item', [
+            'item' => $item,
+            'roleLabels' => $this->roleLabels(),
+            'statusLabels' => $this->statusLabels(),
+            'myRolesOnProject' => $this->service->membershipRoleKeys($project, $userId),
+            'canApprove' => $this->service->canApproveReview($project, $userId),
+            'canManage' => $this->service->canManageProject($project, $userId),
+            'lazyPanels' => false,
         ]);
     }
 
@@ -194,7 +227,7 @@ class SeoChecklistController extends Controller
         $projectId = $projectId > 0 ? $projectId : null;
 
         $items = $this->service->reviewQueueForUser($userId, $perPage, $projectId);
-        $plan = $this->service->workPlanForUser($userId);
+        $plan = ['count' => $this->service->workPlanCountForUser($userId)];
         $chronicle = $this->service->chronicleForUser($userId, null, null, true, 1);
         $reviewCount = $this->service->reviewQueueCountForUser($userId);
         $filteredReviewCount = $projectId
@@ -234,7 +267,7 @@ class SeoChecklistController extends Controller
         $sort = $this->chronicleSortFromRequest($request);
 
         $data = $this->service->chronicleForUser($userId, $projectIds, $authorIds, $preset, 80, $sort);
-        $plan = $this->service->workPlanForUser($userId);
+        $plan = ['count' => $this->service->workPlanCountForUser($userId)];
         $projects = $this->service->accessibleProjectsQuery($userId)
             ->where('status', 'active')
             ->orderBy('domain')
@@ -468,7 +501,7 @@ class SeoChecklistController extends Controller
         $canTeam = $this->service->canViewTeamTimesheet($userId);
         $authors = $canTeam ? $this->service->timesheetAuthorOptions($userId) : collect();
         $data = $this->service->timesheetForUser($userId, $from, $to, $projectIds, $groupBy, $userIds);
-        $plan = $this->service->workPlanForUser($userId);
+        $plan = ['count' => $this->service->workPlanCountForUser($userId)];
         $projects = $this->service->accessibleProjectsQuery($userId)
             ->where('status', 'active')
             ->orderBy('domain')
@@ -1549,7 +1582,7 @@ class SeoChecklistController extends Controller
         }
 
         $teams = $canAdmin ? $this->service->teamsForUser($authId) : collect();
-        $plan = $this->service->workPlanForUser($authId);
+        $plan = ['count' => $this->service->workPlanCountForUser($authId)];
         $chronicle = $this->service->chronicleForUser($authId, null, null, true, 1);
         $projectsCount = $this->service->accessibleProjectsQuery($authId)
             ->where('status', 'active')

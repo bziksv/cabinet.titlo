@@ -9016,3 +9016,9 @@ select.js-repeat-period:not(.select2-hidden-accessible) {
     pointer-events: none;
     opacity: 0.6;
 }
+
+.cabinet-sc-plan__side-btn.is-loading,
+.cabinet-sc-plan__info-btn.is-loading {
+    opacity: 0.6;
+    cursor: progress;
+}
