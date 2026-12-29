@@ -73,6 +73,18 @@
                        placeholder="{{ __('Search projects') }}…"
                        data-sr-project-search
                        autocomplete="off">
+                <select class="form-select form-select-sm cabinet-sr-type-filter"
+                        data-sr-project-type
+                        aria-label="{{ __('SEO report contract type') }}">
+                    <option value="">{{ __('SEO report all contract types') }}</option>
+                    @foreach(\App\SeoReports\SeoReportContract::TYPES as $ctype)
+                        <option value="{{ $ctype }}">{{ \App\SeoReports\SeoReportContract::typeLabel($ctype) }}</option>
+                    @endforeach
+                </select>
+                <label class="cabinet-sr-toggle-row mb-0">
+                    <input type="checkbox" data-sr-select-all>
+                    <span class="small">{{ __('Select all') }} <span class="text-secondary" data-sr-select-count></span></span>
+                </label>
                 <form method="post" action="{{ route('pages.seo-reports.batch') }}" class="cabinet-sr-batch" id="cabinetSrBatchForm">
                     @csrf
                     <button type="submit" class="btn btn-outline-primary btn-sm">{{ __('Batch generate previous month') }}</button>
@@ -89,6 +101,7 @@
                         $isTeamAccess = !empty($teamProjectIds) && in_array($project->id, $teamProjectIds, true);
                         $isOwner = (int) $project->user_id === (int) Auth::id();
                         $projSettings = is_array($project->settings_json) ? $project->settings_json : [];
+                        $contractType = \App\SeoReports\SeoReportContract::fromSettings($projSettings)['type'];
                         $hasMetrika = (int) ($project->metrika_counter_id ?? 0) > 0;
                         $hasMonitoring = (int) ($project->monitoring_project_id ?? 0) > 0;
                         $hasWm = trim((string) ($projSettings['webmaster_host'] ?? '')) !== '';
@@ -126,7 +139,8 @@
                     <article class="cabinet-sr-project"
                              data-sr-project-card
                              data-domain="{{ $project->domain }}"
-                             data-title="{{ $title }}">
+                             data-title="{{ $title }}"
+                             data-contract-type="{{ $contractType }}">
                         <div class="cabinet-sr-project__top">
                             <label class="cabinet-sr-project__select" aria-label="{{ __('Select for batch') }}">
                                 <input type="checkbox" form="cabinetSrBatchForm" name="project_ids[]" value="{{ $project->id }}">
@@ -136,6 +150,7 @@
                                 <h2 class="cabinet-sr-project__domain">{{ $project->domain }}</h2>
                                 <p class="cabinet-sr-project__title">
                                     {{ $title !== '' ? $title : __('SEO report project') }}
+                                    <span class="cabinet-sr-project__tag cabinet-sr-project__tag--{{ $contractType }}">{{ \App\SeoReports\SeoReportContract::typeLabel($contractType) }}</span>
                                     @if($isShared)
                                         <span class="cabinet-sr-project__tag">{{ __('Shared') }}</span>
                                     @endif
@@ -489,16 +504,52 @@
         <script>
             (function () {
                 var input = document.querySelector('[data-sr-project-search]');
+                var typeSelect = document.querySelector('[data-sr-project-type]');
+                var selectAll = document.querySelector('[data-sr-select-all]');
+                var selectCount = document.querySelector('[data-sr-select-count]');
                 var grid = document.querySelector('[data-sr-project-grid]');
-                if (input && grid) {
-                    input.addEventListener('input', function () {
-                        var q = (input.value || '').toLowerCase().trim();
-                        grid.querySelectorAll('[data-sr-project-card]').forEach(function (card) {
+                if (grid) {
+                    var cards = Array.prototype.slice.call(grid.querySelectorAll('[data-sr-project-card]'));
+                    var boxOf = function (card) { return card.querySelector('input[name="project_ids[]"]'); };
+                    var visibleCards = function () { return cards.filter(function (c) { return c.style.display !== 'none'; }); };
+                    var syncSelectAll = function () {
+                        var visible = visibleCards();
+                        var checked = visible.filter(function (c) { var b = boxOf(c); return b && b.checked; }).length;
+                        if (selectAll) {
+                            selectAll.checked = visible.length > 0 && checked === visible.length;
+                            selectAll.indeterminate = checked > 0 && checked < visible.length;
+                        }
+                        if (selectCount) {
+                            selectCount.textContent = checked > 0 ? '(' + checked + ')' : '';
+                        }
+                    };
+                    var applyFilters = function () {
+                        var q = input ? (input.value || '').toLowerCase().trim() : '';
+                        var type = typeSelect ? typeSelect.value : '';
+                        cards.forEach(function (card) {
                             var domain = (card.getAttribute('data-domain') || '').toLowerCase();
                             var title = (card.getAttribute('data-title') || '').toLowerCase();
-                            var match = !q || domain.indexOf(q) !== -1 || title.indexOf(q) !== -1;
+                            var match = (!q || domain.indexOf(q) !== -1 || title.indexOf(q) !== -1)
+                                && (!type || card.getAttribute('data-contract-type') === type);
                             card.style.display = match ? '' : 'none';
+                            var box = boxOf(card);
+                            if (!match && box) box.checked = false;
                         });
+                        syncSelectAll();
+                    };
+                    if (input) input.addEventListener('input', applyFilters);
+                    if (typeSelect) typeSelect.addEventListener('change', applyFilters);
+                    if (selectAll) {
+                        selectAll.addEventListener('change', function () {
+                            visibleCards().forEach(function (card) {
+                                var box = boxOf(card);
+                                if (box) box.checked = selectAll.checked;
+                            });
+                            syncSelectAll();
+                        });
+                    }
+                    grid.addEventListener('change', function (e) {
+                        if (e.target && e.target.name === 'project_ids[]') syncSelectAll();
                     });
                 }
 

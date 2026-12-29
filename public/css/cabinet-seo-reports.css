@@ -140,6 +140,22 @@
     max-width: 22rem;
 }
 
+.cabinet-sr-toolbar--projects > .cabinet-sr-type-filter {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 9rem;
+}
+
+.cabinet-sr-project__tag--traffic {
+    color: #0369a1;
+    background: #e0f2fe;
+}
+
+.cabinet-sr-project__tag--hours {
+    color: #7c3aed;
+    background: #ede9fe;
+}
+
 .cabinet-sr-batch {
     display: flex;
     flex-wrap: wrap;

@@ -9004,3 +9004,15 @@ select[data-sc-board-task-title].select2-hidden-accessible {
 @media (max-width: 1100px) {
     .cabinet-sc-repeats__row { grid-template-columns: 1fr; }
 }
+
+/* Селекты с поиском: пока Select2 не поднялся, нативный список не открываем */
+[data-sc-review-project]:not(.select2-hidden-accessible),
+[data-sc-plan-project]:not(.select2-hidden-accessible),
+[data-sc-my-task-project]:not(.select2-hidden-accessible),
+[data-sc-my-task-stage-project]:not(.select2-hidden-accessible),
+[data-sc-task-title]:not(.select2-hidden-accessible),
+select.cabinet-sc-multi:not(.select2-hidden-accessible),
+select.js-repeat-period:not(.select2-hidden-accessible) {
+    pointer-events: none;
+    opacity: 0.6;
+}

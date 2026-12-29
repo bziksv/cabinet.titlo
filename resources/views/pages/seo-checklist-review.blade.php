@@ -91,6 +91,29 @@
                     </label>
                 </div>
             </form>
+        <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
+        <script src="{{ asset('js/cabinet-select2-defaults.js') }}?v={{ @filemtime(public_path('js/cabinet-select2-defaults.js')) ?: time() }}"></script>
+        <script>
+            (function () {
+                if (!window.jQuery || !jQuery.fn.select2) return;
+                var form = document.querySelector('[data-sc-review-filters]');
+                var $el = jQuery('[data-sc-review-project]');
+                if (!$el.length) return;
+                $el.select2({
+                    theme: 'bootstrap4',
+                    width: '100%',
+                    placeholder: $el.data('placeholder') || '',
+                    allowClear: true,
+                    language: {
+                        noResults: function () { return @json(__('Nothing found')); },
+                        searching: function () { return @json(__('Searching')); }
+                    }
+                });
+                $el.on('change select2:select select2:clear', function () {
+                    if (form) form.submit();
+                });
+            })();
+        </script>
         @endif
 
         @if($items->isEmpty())
@@ -143,32 +166,9 @@
     @include('pages.partials.seo-checklist-status-modal')
 
     @slot('js')
-        <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
-        <script src="{{ asset('js/cabinet-select2-defaults.js') }}?v={{ @filemtime(public_path('js/cabinet-select2-defaults.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist-attach.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist-attach.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist-status-modal.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist-status-modal.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist-notes.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist-notes.js')) ?: time() }}"></script>
         <script src="{{ asset('js/cabinet-seo-checklist-plan.js') }}?v={{ @filemtime(public_path('js/cabinet-seo-checklist-plan.js')) ?: time() }}"></script>
-        <script>
-            (function () {
-                if (!window.jQuery || !jQuery.fn.select2) return;
-                var form = document.querySelector('[data-sc-review-filters]');
-                var $el = jQuery('[data-sc-review-project]');
-                if (!$el.length) return;
-                $el.select2({
-                    theme: 'bootstrap4',
-                    width: '100%',
-                    placeholder: $el.data('placeholder') || '',
-                    allowClear: true,
-                    language: {
-                        noResults: function () { return @json(__('Nothing found')); },
-                        searching: function () { return @json(__('Searching')); }
-                    }
-                });
-                $el.on('change select2:select select2:clear', function () {
-                    if (form) form.submit();
-                });
-            })();
-        </script>
     @endslot
 @endcomponent
