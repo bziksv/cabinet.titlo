@@ -107,12 +107,13 @@
                           data-action-template="{{ url('/checklist/__PROJECT__/items') }}">
                         @csrf
                         <div class="cabinet-sc-team__fields">
-                            <label>
+                            <div>
                                 <span>{{ __('Project') }}</span>
                                 <select name="project_id"
                                         class="form-select form-select-sm"
                                         data-sc-my-task-project
                                         data-placeholder="{{ __('Select project') }}"
+                                        aria-label="{{ __('Project') }}"
                                         required>
                                     <option value=""></option>
                                     @foreach($manageableProjects as $mp)
@@ -122,7 +123,7 @@
                                         <option value="{{ $mp->id }}">{{ $mp->domain }}@if($boardName) · {{ $boardName }}@endif</option>
                                     @endforeach
                                 </select>
-                            </label>
+                            </div>
                             <div class="cabinet-sc-task-title-field">
                                 <label for="sc-my-task-title">{{ __('Task') }}</label>
                                 <select id="sc-my-task-title" name="title" class="form-select form-select-sm" required data-sc-task-title data-placeholder="Выберите из шаблона или введите своё — Enter не нужен">

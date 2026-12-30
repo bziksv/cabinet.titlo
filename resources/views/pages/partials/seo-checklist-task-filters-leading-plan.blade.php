@@ -1,8 +1,9 @@
-<label class="cabinet-sc-plan-filters__project">
+<div class="cabinet-sc-plan-filters__project">
     <span class="visually-hidden">{{ __('Filter by project') }}</span>
     <select class="form-select form-select-sm"
             data-sc-plan-project
-            data-placeholder="{{ __('All projects') }}">
+            data-placeholder="{{ __('All projects') }}"
+            aria-label="{{ __('Filter by project') }}">
         <option value=""></option>
         @foreach(($filterProjects ?? []) as $fp)
             @php
@@ -24,7 +25,7 @@
             <option value="{{ $fp->id }}">{{ $fpLabel }}</option>
         @endforeach
     </select>
-</label>
+</div>
 <label class="cabinet-sc-plan-filters__my-role">
     <span class="visually-hidden">{{ __('Filter by my role') }}</span>
     <select class="form-select form-select-sm" data-sc-plan-my-role>

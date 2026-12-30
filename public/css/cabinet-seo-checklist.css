@@ -2823,7 +2823,8 @@
     margin-bottom: 0.5rem;
 }
 
-.cabinet-sc-team__fields label {
+.cabinet-sc-team__fields label,
+.cabinet-sc-team__fields > div {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
@@ -8970,7 +8971,10 @@ html.cabinet-sc-lightbox-open {
 
 .cabinet-sc-stage-add__form > .select2-container { flex: 1 1 16rem; min-width: 0; width: auto !important; }
 
-/* Select2: исходный select не должен получать клики или ширину flex-поля. */
+/* Select2: исходный select не должен получать клики или ширину flex-поля.
+   На Windows клик по виджету иначе открывает ещё и системный список. */
+.cabinet-sc-page select.select2-hidden-accessible,
+#cabinetSeoChecklistPlan select.select2-hidden-accessible,
 select[data-sc-task-title].select2-hidden-accessible,
 select[data-sc-board-task-title].select2-hidden-accessible {
     min-width: 0 !important;
@@ -8979,6 +8983,7 @@ select[data-sc-board-task-title].select2-hidden-accessible {
     height: 1px !important;
     flex: none !important;
     pointer-events: none !important;
+    overflow: hidden !important;
 }
 .cabinet-sc-task-title-field { min-width: 0; }
 .cabinet-sc-task-title-field > label { display: block; margin-bottom: .25rem; }
