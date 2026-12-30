@@ -14,9 +14,9 @@ use Throwable;
 
 class SeoReportGeneratorService
 {
-    private const ORGANIC_FILTER = "ym:s:lastTrafficSource=='organic'";
-    private const AD_FILTER = "ym:s:lastTrafficSource=='ad'";
-    private const SOCIAL_FILTER = "ym:s:lastTrafficSource=='social'";
+    private const ORGANIC_FILTER = "ym:s:lastsignTrafficSource=='organic'";
+    private const AD_FILTER = "ym:s:lastsignTrafficSource=='ad'";
+    private const SOCIAL_FILTER = "ym:s:lastsignTrafficSource=='social'";
 
     /** @var YandexMetrikaService */
     private $metrika;
@@ -672,11 +672,11 @@ class SeoReportGeneratorService
         }
 
         $channels = $this->metrika->dimensionRowsForPeriod(
-            $userId, $counterId, $date1, $date2, 'ym:s:lastTrafficSource', 15, $filter
+            $userId, $counterId, $date1, $date2, 'ym:s:lastsignTrafficSource', 15, $filter
         ) ?: [];
 
         $sources = $this->metrika->dimensionRowsForPeriod(
-            $userId, $counterId, $date1, $date2, 'ym:s:lastReferalSource', 15, $filter
+            $userId, $counterId, $date1, $date2, 'ym:s:lastsignReferalSource', 15, $filter
         ) ?: [];
 
         $devices = $this->metrika->dimensionRowsForPeriod(
@@ -697,7 +697,7 @@ class SeoReportGeneratorService
 
         // Search engines + search KPIs always organic-scoped
         $searchEngines = $this->metrika->dimensionRowsForPeriod(
-            $userId, $counterId, $date1, $date2, 'ym:s:lastSearchEngineRoot', 10, self::ORGANIC_FILTER
+            $userId, $counterId, $date1, $date2, 'ym:s:lastsignSearchEngineRoot', 10, self::ORGANIC_FILTER
         ) ?: [];
         if ($report->compare_from && $report->compare_to && $searchEngines !== []) {
             $prevEngines = $this->metrika->dimensionRowsForPeriod(
@@ -705,7 +705,7 @@ class SeoReportGeneratorService
                 $counterId,
                 $report->compare_from->format('Y-m-d'),
                 $report->compare_to->format('Y-m-d'),
-                'ym:s:lastSearchEngineRoot',
+                'ym:s:lastsignSearchEngineRoot',
                 20,
                 self::ORGANIC_FILTER
             ) ?: [];
@@ -857,7 +857,7 @@ class SeoReportGeneratorService
         }
 
         $bySource = $this->metrika->customDimensionRowsForPeriod(
-            $userId, $counterId, $date1, $date2, 'ym:s:lastTrafficSource', $metrics, 12, $filter
+            $userId, $counterId, $date1, $date2, 'ym:s:lastsignTrafficSource', $metrics, 12, $filter
         ) ?: [];
         $products = $this->metrika->customDimensionRowsForPeriod(
             $userId, $counterId, $date1, $date2, 'ym:s:productName',
@@ -970,7 +970,7 @@ class SeoReportGeneratorService
         }
 
         $engines = $this->metrika->dimensionRowsForPeriod(
-            $userId, $counterId, $date1, $date2, 'ym:s:lastAdvEngine', 15, self::AD_FILTER
+            $userId, $counterId, $date1, $date2, 'ym:s:lastsignAdvEngine', 15, self::AD_FILTER
         ) ?: [];
         $landings = $this->normalizeLandingRows(
             $this->metrika->dimensionRowsForPeriod(
@@ -1059,7 +1059,7 @@ class SeoReportGeneratorService
     }
 
     /**
-     * Google Ads lite из Метрики (lastAdvEngine содержит google).
+     * Google Ads lite из Метрики (lastsignAdvEngine содержит google).
      *
      * @return array{ok:bool,status:string,message?:string,progress:string,data?:array}
      */
@@ -1086,7 +1086,7 @@ class SeoReportGeneratorService
             ];
         }
 
-        $filter = "ym:s:lastTrafficSource=='ad' AND ym:s:lastAdvEngine=@'google'";
+        $filter = "ym:s:lastsignTrafficSource=='ad' AND ym:s:lastsignAdvEngine=@'google'";
         $current = $this->metrika->sessionTotalsForPeriodFiltered(
             $userId, $counterId, $date1, $date2, $filter
         );
@@ -1253,7 +1253,7 @@ class SeoReportGeneratorService
         }
 
         $byChannel = $this->metrika->customDimensionRowsForPeriod(
-            $userId, $counterId, $date1, $date2, 'ym:s:lastTrafficSource',
+            $userId, $counterId, $date1, $date2, 'ym:s:lastsignTrafficSource',
             ['ym:s:calls', 'ym:s:missedCalls'], 12
         ) ?: [];
         $channels = [];
@@ -1715,7 +1715,7 @@ class SeoReportGeneratorService
                     $counterId,
                     $from->format('Y-m-d'),
                     $to->format('Y-m-d'),
-                    'ym:s:lastTrafficSource',
+                    'ym:s:lastsignTrafficSource',
                     8,
                     $filter
                 );

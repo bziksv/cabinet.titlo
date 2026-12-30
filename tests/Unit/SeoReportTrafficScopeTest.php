@@ -11,7 +11,7 @@ class SeoReportTrafficScopeTest extends TestCase
     {
         $scope = SeoReportTrafficScope::normalize(['traffic_mode' => 'all']);
 
-        $this->assertSame("ym:s:lastTrafficSource!='direct'", SeoReportTrafficScope::metrikaFilter($scope));
+        $this->assertSame("ym:s:lastsignTrafficSource!='direct'", SeoReportTrafficScope::metrikaFilter($scope));
         $this->assertTrue(SeoReportTrafficScope::excludesDirect($scope));
     }
 
@@ -21,7 +21,7 @@ class SeoReportTrafficScopeTest extends TestCase
             'traffic_channels' => ['organic', 'direct'],
         ]);
 
-        $this->assertSame("ym:s:lastTrafficSource=.('direct','organic')", SeoReportTrafficScope::metrikaFilter($scope));
+        $this->assertSame("ym:s:lastsignTrafficSource=.('direct','organic')", SeoReportTrafficScope::metrikaFilter($scope));
         $this->assertFalse(SeoReportTrafficScope::excludesDirect($scope));
     }
 }

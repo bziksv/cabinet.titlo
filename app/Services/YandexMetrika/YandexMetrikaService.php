@@ -930,7 +930,7 @@ class YandexMetrikaService
         $query = [
             'ids' => $counterId,
             'metrics' => 'ym:s:goal' . $goalId . 'reaches,ym:s:goal' . $goalId . 'conversionRate',
-            'dimensions' => 'ym:s:lastTrafficSource',
+            'dimensions' => 'ym:s:lastsignTrafficSource',
             'date1' => $date1,
             'date2' => $date2,
             'accuracy' => 'full',

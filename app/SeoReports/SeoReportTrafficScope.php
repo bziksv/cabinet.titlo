@@ -187,14 +187,14 @@ final class SeoReportTrafficScope
             return self::withoutDirectFilter();
         }
         if (count($ids) === 1) {
-            return "ym:s:lastTrafficSource=='" . $ids[0] . "'";
+            return "ym:s:lastsignTrafficSource=='" . $ids[0] . "'";
         }
 
         $quoted = array_map(static function (string $id) {
             return "'" . $id . "'";
         }, $ids);
 
-        return 'ym:s:lastTrafficSource=.(' . implode(',', $quoted) . ')';
+        return 'ym:s:lastsignTrafficSource=.(' . implode(',', $quoted) . ')';
     }
 
     /**
@@ -220,7 +220,7 @@ final class SeoReportTrafficScope
 
     public static function withoutDirectFilter(): string
     {
-        return "ym:s:lastTrafficSource!='direct'";
+        return "ym:s:lastsignTrafficSource!='direct'";
     }
 
     /**
