@@ -2056,8 +2056,11 @@
                 @elseif($workDoneItems === [])
                     <p class="small text-secondary mb-0">{{ __('Placeholder: manual content will appear here') }}</p>
                 @endif
-                @if(!empty($workDoneSnap['open_url']) && !$isPublic)
-                    <p class="small mt-2 mb-0"><a href="{{ $workDoneSnap['open_url'] }}">{{ __('Open source project') }}</a></p>
+                @if(!$isPublic)
+                    @php $workDoneUrls = array_values(array_filter((array) ($workDoneSnap['open_urls'] ?? [$workDoneSnap['open_url'] ?? '']))); @endphp
+                    @foreach($workDoneUrls as $workDoneUrl)
+                        <p class="small mt-2 mb-0"><a href="{{ $workDoneUrl }}">{{ __('Open source project') }}</a></p>
+                    @endforeach
                 @endif
             @elseif($key === 'work_plan')
                 @php
@@ -2084,8 +2087,11 @@
                 @elseif($workPlanItems === [])
                     <p class="small text-secondary mb-0">{{ __('Placeholder: manual content will appear here') }}</p>
                 @endif
-                @if(!empty($workPlanSnap['open_url']) && !$isPublic)
-                    <p class="small mt-2 mb-0"><a href="{{ $workPlanSnap['open_url'] }}">{{ __('Open source project') }}</a></p>
+                @if(!$isPublic)
+                    @php $workPlanUrls = array_values(array_filter((array) ($workPlanSnap['open_urls'] ?? [$workPlanSnap['open_url'] ?? '']))); @endphp
+                    @foreach($workPlanUrls as $workPlanUrl)
+                        <p class="small mt-2 mb-0"><a href="{{ $workPlanUrl }}">{{ __('Open source project') }}</a></p>
+                    @endforeach
                 @endif
             @elseif($key === 'insights')
                 @php $recs = is_array($snapshot['recommendations'] ?? null) ? $snapshot['recommendations'] : []; @endphp
@@ -2265,8 +2271,11 @@
                         </ul>
                     </div>
                 @endif
-                @if(!empty($c['open_url']) && !$isPublic)
-                    <p class="small mt-2 mb-0"><a href="{{ $c['open_url'] }}">{{ __('Open source project') }}</a></p>
+                @if(!$isPublic)
+                    @php $checklistUrls = array_values(array_filter((array) ($c['open_urls'] ?? [$c['open_url'] ?? '']))); @endphp
+                    @foreach($checklistUrls as $checklistUrl)
+                        <p class="small mt-2 mb-0"><a href="{{ $checklistUrl }}">{{ __('Open source project') }}</a></p>
+                    @endforeach
                 @endif
             @elseif($key === 'titlo_relevance' && !empty($snapshot['titlo_relevance']))
                 @php

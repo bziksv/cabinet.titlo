@@ -142,43 +142,163 @@ class SeoReportTitloModulesCollector
     }
 
     /**
+     * Все активные чеклисты домена, доступные владельцу отчёта.
+     * На одном домене часто две доски: SEO и контекст — в отчёт нужны обе.
+     *
+     * @return \Illuminate\Support\Collection<int, SeoChecklistProject>
+     */
+    private function resolveChecklistProjects(int $userId, string $domain)
+    {
+        $domain = HomeUserSites::normalizeDomain($domain);
+        if ($domain === '') {
+            return collect();
+        }
+
+        $teamIds = [];
+        if (\App\SeoChecklist\SeoChecklistTeam::tableReady()) {
+            $teamIds = SeoChecklistTeamMember::query()
+                ->where('user_id', $userId)
+                ->pluck('team_id')
+                ->map(static function ($id) {
+                    return (int) $id;
+                })
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        $projects = SeoChecklistProject::query()
+            ->where('domain', $domain)
+            ->where('status', 'active')
+            ->where(function ($q) use ($userId, $teamIds) {
+                $q->where('user_id', $userId)
+                    ->orWhere('owner_user_id', $userId)
+                    ->orWhere('pm_user_id', $userId);
+                if ($teamIds !== []) {
+                    $q->orWhereIn('team_id', $teamIds);
+                }
+            })
+            ->orderBy('id')
+            ->get();
+
+        if ($projects->isNotEmpty()) {
+            return $projects;
+        }
+
+        $fallback = $this->resolveChecklistProject($userId, $domain);
+
+        return $fallback ? collect([$fallback]) : collect();
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, SeoChecklistProject>  $projects
+     * @return array{closed:list<array>,plan:list<array>}
+     */
+    private function workListsForChecklistProjects($projects, ?Carbon $from, ?Carbon $to): array
+    {
+        $closed = [];
+        $plan = [];
+        foreach ($projects as $project) {
+            $work = $this->workListsForChecklistProject($project, $from, $to);
+            foreach ($work['closed'] as $row) {
+                $closed[] = $row;
+            }
+            foreach ($work['plan'] as $row) {
+                $plan[] = $row;
+            }
+        }
+
+        usort($closed, static function (array $a, array $b) {
+            return strcmp((string) ($b['done_at'] ?? ''), (string) ($a['done_at'] ?? ''));
+        });
+
+        $audit = [];
+        $other = [];
+        foreach ($plan as $row) {
+            $code = (string) ($row['code'] ?? '');
+            if ($code !== '' && strpos($code, SeoReportAuditPages::CODE_PREFIX) === 0) {
+                $audit[] = $row;
+            } else {
+                $other[] = $row;
+            }
+        }
+
+        $stripCode = static function (array $row) {
+            unset($row['code']);
+
+            return $row;
+        };
+
+        return [
+            'closed' => array_map($stripCode, array_slice($closed, 0, 500)),
+            'plan' => array_map($stripCode, array_slice(array_merge($audit, $other), 0, 500)),
+        ];
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, SeoChecklistProject>  $projects
+     * @return array{project_id:int,project_ids:list<int>,open_url:string,open_urls:list<string>}
+     */
+    private function checklistProjectMeta($projects): array
+    {
+        $ids = [];
+        $urls = [];
+        foreach ($projects as $project) {
+            $ids[] = (int) $project->id;
+            $urls[] = route('pages.seo-checklist.show', ['id' => $project->id]);
+        }
+
+        return [
+            'project_id' => $ids[0] ?? 0,
+            'project_ids' => $ids,
+            'open_url' => $urls[0] ?? '',
+            'open_urls' => $urls,
+        ];
+    }
+
+    /**
      * @return array{ok:bool,status:string,message?:string,progress:string,data?:array}
      */
     public function collectChecklist(int $userId, string $domain, ?Carbon $from, ?Carbon $to): array
     {
         $domain = HomeUserSites::normalizeDomain($domain);
         try {
-            $project = $this->resolveChecklistProject($userId, $domain);
+            $projects = $this->resolveChecklistProjects($userId, $domain);
         } catch (Throwable $e) {
             return $this->fail('error', __('Could not load Titlo module data'));
         }
 
-        if (!$project) {
+        if ($projects->isEmpty()) {
             return $this->fail('not_connected', __('SEO Checklist is not connected'));
         }
 
-        $overdue = (int) $project->items()
-            ->whereIn('status', SeoChecklistItem::ASSIGNEE_DUE_STATUSES)
-            ->whereNotNull('due_at')
-            ->where('due_at', '<', Carbon::now())
-            ->count();
+        $overdue = 0;
+        $progressDone = 0;
+        $progressTotal = 0;
+        foreach ($projects as $project) {
+            $overdue += (int) $project->items()
+                ->whereIn('status', SeoChecklistItem::ASSIGNEE_DUE_STATUSES)
+                ->whereNotNull('due_at')
+                ->where('due_at', '<', Carbon::now())
+                ->count();
+            $progressDone += (int) ($project->progress_done ?? 0);
+            $progressTotal += (int) ($project->progress_total ?? 0);
+        }
 
-        $work = $this->workListsForChecklistProject($project, $from, $to);
-        $closedInPeriod = count($work['closed']);
+        $work = $this->workListsForChecklistProjects($projects, $from, $to);
+        $meta = $this->checklistProjectMeta($projects);
 
         return [
             'ok' => true,
             'status' => 'ok',
             'progress' => 'ok',
-            'data' => [
-                'project_id' => (int) $project->id,
-                'progress_done' => (int) ($project->progress_done ?? 0),
-                'progress_total' => (int) ($project->progress_total ?? 0),
-                'closed_in_period' => $closedInPeriod,
+            'data' => $meta + [
+                'progress_done' => $progressDone,
+                'progress_total' => $progressTotal,
+                'closed_in_period' => count($work['closed']),
                 'overdue' => $overdue,
                 'closed_items' => $work['closed'],
                 'plan_items' => $work['plan'],
-                'open_url' => route('pages.seo-checklist.show', ['id' => $project->id]),
             ],
         ];
     }
@@ -192,24 +312,22 @@ class SeoReportTitloModulesCollector
     {
         $domain = HomeUserSites::normalizeDomain($domain);
         try {
-            $project = $this->resolveChecklistProject($userId, $domain);
+            $projects = $this->resolveChecklistProjects($userId, $domain);
         } catch (Throwable $e) {
             return $this->fail('error', __('Could not load Titlo module data'));
         }
 
-        if (!$project) {
+        if ($projects->isEmpty()) {
             return $this->fail('not_connected', __('SEO Checklist is not connected'));
         }
 
-        $work = $this->workListsForChecklistProject($project, $from, $to);
+        $work = $this->workListsForChecklistProjects($projects, $from, $to);
 
         return [
             'ok' => true,
             'status' => 'ok',
             'progress' => 'ok',
-            'data' => [
-                'project_id' => (int) $project->id,
-                'open_url' => route('pages.seo-checklist.show', ['id' => $project->id]),
+            'data' => $this->checklistProjectMeta($projects) + [
                 'closed' => $work['closed'],
                 'plan' => $work['plan'],
             ],
@@ -244,7 +362,7 @@ class SeoReportTitloModulesCollector
         }
         $closed = $closedQuery
             ->orderByRaw('COALESCE(done_at, updated_at) DESC')
-            ->limit(60)
+            ->limit(500)
             ->get(['id', 'title', 'client_help', 'status', 'done_at', 'updated_at', 'parent_id', 'code', 'links_json'])
             ->map(static function (SeoChecklistItem $item) {
                 $dt = $item->done_at ?: $item->updated_at;
@@ -257,6 +375,7 @@ class SeoReportTitloModulesCollector
                     'status' => (string) $item->status,
                     'done_at' => $dt ? $dt->format('Y-m-d') : null,
                     'audit' => SeoReportAuditPages::refFromItem((string) $item->code, $item->links_json),
+                    'code' => (string) $item->code,
                 ];
             })
             ->values()
@@ -299,6 +418,7 @@ class SeoReportTitloModulesCollector
                 'due_at' => $due ? $due->format('Y-m-d') : null,
                 'overdue' => $item->isOverdue(),
                 'audit' => SeoReportAuditPages::refFromItem((string) $item->code, $item->links_json),
+                'code' => (string) $item->code,
             ];
         }
 
